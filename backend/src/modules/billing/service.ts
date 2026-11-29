@@ -28,32 +28,11 @@ export class BillingService {
   // ============================================================================
   async generateInvoiceNumber(clinicId: string, branchId?: string, options?: { entityType?: string; prefix?: string; financialYear?: string; padding?: number }): Promise<string> {
     const entityType = options?.entityType ?? 'invoice';
-    const seq = await InvoiceSequenceModel.findOne({ clinicId, branchId: branchId ?? null, entityType, isActive: true });
-    if (!seq) {
-      // Create default sequence
-      const newSeq = await InvoiceSequenceModel.create({
-        clinicId, branchId: branchId ?? null, entityType,
-        prefix: options?.prefix ?? 'INV',
-        suffix: '',
-        separator: '-',
-        paddingLength: options?.padding ?? 5,
-        resetPolicy: 'financial_year',
-        currentValue: 1,
-        lastResetKey: '',
-        isActive: true,
-        createdBy: new Types.ObjectId(),
-        updatedBy: new Types.ObjectId()
-      });
-      const fy = options?.financialYear ?? (dayjs().month() >= 3 ? `${dayjs().year()}-${String(dayjs().year() + 1).slice(-2)}` : `${dayjs().year() - 1}-${String(dayjs().year()).slice(-2)}`);
-      return utilGenerateInvoiceNumber(1, { prefix: newSeq.prefix, financialYear: fy, padding: newSeq.paddingLength });
-    }
-    const updated = await InvoiceSequenceModel.findOneAndUpdate(
-      { _id: seq._id },
-      { $inc: { currentValue: 1 } },
-      { new: true }
-    );
-    const fy = options?.financialYear ?? (dayjs().month() >= 3 ? `${dayjs().year()}-${String(dayjs().year() + 1).slice(-2)}` : `${dayjs().year() - 1}-${String(dayjs().year()).slice(-2)}`);
-    return utilGenerateInvoiceNumber(updated!.currentValue, { prefix: seq.prefix, financialYear: fy, padding: seq.paddingLength });
+    const filter={clinicId,branchId:branchId??null,entityType};
+    const sequence=await InvoiceSequenceModel.findOneAndUpdate(filter,{$inc:{currentValue:1},$setOnInsert:{prefix:options?.prefix??'INV',suffix:'',separator:'-',paddingLength:options?.padding??5,resetPolicy:'never',isActive:true}},{upsert:true,new:true,setDefaultsOnInsert:false,runValidators:true});
+    if(!sequence||!sequence.isActive)throw new ConflictError('Invoice sequence disabled');
+    const fy=options?.financialYear??(dayjs().month()>=3?`${dayjs().year()}-${String(dayjs().year()+1).slice(-2)}`:`${dayjs().year()-1}-${String(dayjs().year()).slice(-2)}`);
+    return utilGenerateInvoiceNumber(sequence.currentValue,{prefix:sequence.prefix,financialYear:fy,padding:sequence.paddingLength});
   }
 
   // ============================================================================
