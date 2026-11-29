@@ -21,6 +21,7 @@ const DoctorsPage = React.lazy(() => import('@/pages/doctors/DoctorsPage'));
 const ServicesPage = React.lazy(() => import('@/pages/services/ServicesPage'));
 const UsersPage = React.lazy(() => import('@/pages/users/UsersPage'));
 const BillingPage = React.lazy(() => import('@/pages/billing/BillingPage'));
+const InvoiceDetailPage = React.lazy(() => import('@/pages/billing/InvoiceDetailPage'));
 const InvoiceFormPage = React.lazy(() => import('@/pages/billing/InvoiceFormPage'));
 const MedicineMasterPage = React.lazy(() => import('@/pages/pharmacy/MedicineMasterPage'));
 const SettingsPage = React.lazy(() => import('@/pages/settings/SettingsPage'));
@@ -94,6 +95,7 @@ export function AppRoutes() {
           </Route>
           <Route element={<ProtectedRoute requiredPermissions={[PERMISSIONS.BILLING_READ]} />}>
             <Route path="billing" element={<BillingPage />} />
+            <Route path="billing/invoice/:id" element={<InvoiceDetailPage />} />
             <Route element={<ProtectedRoute requiredPermissions={[PERMISSIONS.BILLING_WRITE]} />}>
               <Route path="billing/invoice/new" element={<InvoiceFormPage />} />
               <Route path="billing/create" element={<InvoiceFormPage />} />
