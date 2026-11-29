@@ -1,26 +1,12 @@
 import type { NextFunction, Request, Response } from 'express';
-import { UnauthorizedError } from '../shared/errors.js';
-
-/**
- * Resolves tenant and branch context from authenticated actor first,
- * falling back to explicit headers only in non-production development mode.
- */
-export function requireTenantContext(req: Request, _res: Response, next: NextFunction): void {
-  const actorTenantId = req.actor?.tenantId;
-  const actorBranchId = req.actor?.branchId;
-
-  const headerTenantId = req.header('x-clinic-id')?.trim();
-  const headerBranchId = req.header('x-branch-id')?.trim();
-
-  const tenantId = actorTenantId ?? headerTenantId;
-  const branchId = actorBranchId ?? headerBranchId;
-
-  if (!tenantId || !branchId) {
-    next(new UnauthorizedError('Authenticated clinic and branch context required'));
-    return;
-  }
-
-  req.tenantId = tenantId;
-  req.branchId = branchId;
-  next();
+import { Types } from 'mongoose';
+import { UnauthorizedError, ForbiddenError } from '../shared/errors.js';
+export function requireTenantContext(req: Request,_res: Response,next: NextFunction): void {
+ const actor=req.user??req.actor;
+ const clinic=req.user?.clinicId??actor?.tenantId;
+ const branch=actor?.branchId??req.user?.branchIds?.[0];
+ if(!actor||!clinic||!branch||!Types.ObjectId.isValid(clinic)||!Types.ObjectId.isValid(branch)){next(new UnauthorizedError('Authenticated clinic and branch context required'));return;}
+ const clinicHeader=req.header('x-clinic-id')?.trim(),branchHeader=req.header('x-branch-id')?.trim();
+ if((clinicHeader&&clinicHeader!==clinic)||(branchHeader&&branchHeader!==branch)){next(new ForbiddenError('Clinic or branch does not match authenticated account'));return;}
+ req.clinicId=clinic;req.tenantId=clinic;req.branchId=branch;next();
 }
