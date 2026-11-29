@@ -137,7 +137,7 @@ export default function PatientsPage() {
           leftIcon={<Eye className="h-3.5 w-3.5" />}
           onClick={(e) => {
             e.stopPropagation();
-            navigate(`/patients/${p._id}`);
+            navigate(`/clinic/patients/${p._id}`);
           }}
         >
           View
@@ -159,7 +159,7 @@ export default function PatientsPage() {
         actions={
           <Button
             leftIcon={<UserPlus className="h-4 w-4" />}
-            onClick={() => navigate('/patients/new')}
+            onClick={() => navigate('/clinic/patients/form')}
           >
             Register Patient
           </Button>
@@ -257,7 +257,7 @@ export default function PatientsPage() {
         sortBy={sortBy}
         sortOrder={sortOrder}
         onSort={toggleSort}
-        onRowClick={(patient) => navigate(`/patients/${patient._id}`)}
+        onRowClick={(patient) => navigate(`/clinic/patients/${patient._id}`)}
         emptyState={
           <EmptyState
             icon={<Users className="h-6 w-6" />}
@@ -270,7 +270,7 @@ export default function PatientsPage() {
             action={
               <Button
                 leftIcon={<UserPlus className="h-4 w-4" />}
-                onClick={() => navigate('/patients/new')}
+                onClick={() => navigate('/clinic/patients/form')}
               >
                 Register Patient
               </Button>
