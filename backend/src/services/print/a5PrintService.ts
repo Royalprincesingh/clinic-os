@@ -105,14 +105,15 @@ function getDefaultPrintSettings(): any {
   };
 }
 
+const esc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]??ch));
 function generateHtml(options: PrintOptions): string {
-  const settings = options.printSettings || getDefaultPrintSettings();
+  const settings = {...getDefaultPrintSettings(),...options.printSettings,paperSize:'A5',orientation:'portrait',fontFamily:'Inter',taxColumnVisibility:true,headerVisibility:true};
   const isBw = settings.blackAndWhiteMode;
   const primaryColor = settings.oxfordBlueBranding && !isBw ? '#233876' : '#000000';
   const borderColor = isBw ? '#000000' : '#DFE5F0';
   const bgColor = isBw ? '#ffffff' : '#F5F7FC';
 
-  const logoHtml = settings.clinicLogoVisibility && options.clinicLogoUrl
+  const logoHtml = settings.clinicLogoVisibility && options.clinicLogoUrl && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(options.clinicLogoUrl)
     ? `<img src="${options.clinicLogoUrl}" alt="Clinic Logo" style="width:${settings.logoSizeMm}mm; height:auto;" />`
     : '';
 
@@ -128,7 +129,7 @@ function generateHtml(options: PrintOptions): string {
   const itemsHtml = options.items.map((item: any, idx: number) => `
     <tr>
       <td class="sr">${item.srNo}</td>
-      <td class="desc">${item.description}${item.hsnSacCode ? `<br><small class="hsn">HSN/SAC: ${item.hsnSacCode}</small>` : ''}</td>
+      <td class="desc">${esc(item.description)}${item.hsnSacCode ? `<br><small class="hsn">HSN/SAC: ${esc(item.hsnSacCode)}</small>` : ''}</td>
       <td class="qty">${item.quantity}</td>
       <td class="rate">${formatMoney(item.rate)}</td>
       ${settings.taxColumnVisibility ? `<td class="disc">${item.discount ? formatMoney(item.discount) : '—'}</td>
@@ -143,7 +144,7 @@ function generateHtml(options: PrintOptions): string {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>${options.documentTitle}</title>
+<title>${esc(options.documentTitle)}</title>
 <style>
   @page {
     size: A5 portrait;
@@ -299,28 +300,28 @@ function generateHtml(options: PrintOptions): string {
     <div class="header">
       <div class="clinic-info">
         ${logoHtml}
-        <div class="clinic-name">${options.clinicName}</div>
-        ${options.clinicTagline ? `<div class="clinic-tagline">${options.clinicTagline}</div>` : ''}
-        <div class="clinic-address">${options.clinicAddress}</div>
-        <div class="clinic-contact">M: ${options.clinicPhone} | E: ${options.clinicEmail}${options.clinicGstin ? ` | GSTIN: ${options.clinicGstin}` : ''}</div>
+        <div class="clinic-name">${esc(options.clinicName)}</div>
+        ${options.clinicTagline ? `<div class="clinic-tagline">${esc(options.clinicTagline)}</div>` : ''}
+        <div class="clinic-address">${esc(options.clinicAddress)}</div>
+        <div class="clinic-contact">M: ${esc(options.clinicPhone)} | E: ${esc(options.clinicEmail)}${options.clinicGstin ? ` | GSTIN: ${esc(options.clinicGstin)}` : ''}</div>
       </div>
       <div class="doc-title">
-        <div class="title">${documentTitles[options.documentType]}</div>
-        <div class="doc-number">No: ${options.documentNumber}<br>Date: ${options.documentDate}</div>
+        <div class="title">${esc(options.documentTitle || documentTitles[options.documentType])}</div>
+        <div class="doc-number">No: ${esc(options.documentNumber)}<br>Date: ${esc(options.documentDate)}</div>
       </div>
     </div>
 
     <div class="divider"></div>
 
     <div class="patient-info">
-      <div><strong>Patient:</strong> ${options.patientName}</div>
-      <div><strong>UHID:</strong> ${options.patientUhid}</div>
-      <div><strong>Age/Gender:</strong> ${options.patientAge || '—'} / ${options.patientGender || '—'}</div>
+      <div><strong>Patient:</strong> ${esc(options.patientName)}</div>
+      <div><strong>UHID:</strong> ${esc(options.patientUhid)}</div>
+      <div><strong>Age/Gender:</strong> ${esc(options.patientAge || '—')} / ${esc(options.patientGender || '—')}</div>
     </div>
     <div class="patient-info">
-      <div><strong>Doctor:</strong> ${options.doctorName || '—'}</div>
-      <div><strong>Visit:</strong> ${options.visitNumber || '—'}</div>
-      <div><strong>Token:</strong> ${settings.tokenVisibility && options.opdToken ? options.opdToken : '—'}</div>
+      <div><strong>Doctor:</strong> ${esc(options.doctorName || '—')}</div>
+      <div><strong>Visit:</strong> ${esc(options.visitNumber || '—')}</div>
+      <div><strong>Token:</strong> ${esc(settings.tokenVisibility && options.opdToken ? options.opdToken : '—')}</div>
     </div>
 
     <div class="divider"></div>
@@ -353,10 +354,10 @@ function generateHtml(options: PrintOptions): string {
       <tr><td class="label">Balance Due</td><td class="value">${formatMoney(options.balanceDue)}</td></tr>
     </table>
 
-    ${settings.amountInWordsVisibility ? `<div class="amount-in-words"><strong>Amount in Words:</strong> ${options.amountInWords}</div>` : ''}
+    ${settings.amountInWordsVisibility ? `<div class="amount-in-words"><strong>Amount in Words:</strong> ${esc(options.amountInWords)}</div>` : ''}
 
-    ${options.notes ? `<div style="font-size:7px; margin-bottom:4px; color:#64748B;"><strong>Notes:</strong> ${options.notes}</div>` : ''}
-    ${options.termsAndConditions ? `<div style="font-size:7px; margin-bottom:6px; color:#64748B;"><strong>Terms:</strong> ${options.termsAndConditions}</div>` : ''}
+    ${options.notes ? `<div style="font-size:7px; margin-bottom:4px; color:#64748B;"><strong>Notes:</strong> ${esc(options.notes)}</div>` : ''}
+    ${options.termsAndConditions ? `<div style="font-size:7px; margin-bottom:6px; color:#64748B;"><strong>Terms:</strong> ${esc(options.termsAndConditions)}</div>` : ''}
 
     <div class="signature-section">
       <div class="signature-box"><strong>Received By</strong></div>
@@ -364,8 +365,8 @@ function generateHtml(options: PrintOptions): string {
     </div>
 
     <div class="footer">
-      ${options.footerNote || 'Computer-generated document. Valid without signature.'}<br>
-      Page 1 of 1 | ${options.documentType.replace(/_/g, ' ').toUpperCase()}
+      ${esc(options.footerNote || 'Computer-generated document.')}<br>
+      ${options.documentType.replace(/_/g, ' ').toUpperCase()}
     </div>
   </div>
 </body>
@@ -378,7 +379,11 @@ export class A5PrintService {
     const html = generateHtml(options);
     const browser = await getBrowser();
     const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: 'networkidle0' });
+    try {
+    await page.setJavaScriptEnabled(false);
+    await page.setRequestInterception(true);
+    page.on('request',r=>{if(r.url().startsWith('data:')||r.url()==='about:blank')void r.continue();else void r.abort();});
+    await page.setContent(html, { waitUntil: 'domcontentloaded' });
     await page.emulateMediaType('print');
 
     const pdfOptions: any = {
@@ -393,8 +398,8 @@ export class A5PrintService {
     };
 
     const pdf = await page.pdf(pdfOptions);
-    await page.close();
-    return pdf as unknown as Buffer;
+    return Buffer.from(pdf);
+    } finally { await page.close(); }
   }
 
   async generatePaymentReceiptPdf(options: PrintOptions): Promise<Buffer> {
@@ -416,9 +421,7 @@ export class A5PrintService {
   }
 
   async savePrintSettings(clinicId: string, branchId: string | undefined, settings: any, actorId?: string) {
-    await PrintSettingModel.updateMany({ clinicId, branchId: branchId ?? null, isDefault: true }, { $set: { isDefault: false } });
-    const mongoose = require('mongoose');
-    return PrintSettingModel.create({ ...settings, clinicId, branchId: branchId ?? null, isDefault: true, createdBy: actorId ? new mongoose.Types.ObjectId(actorId) : undefined, updatedBy: actorId ? new mongoose.Types.ObjectId(actorId) : undefined });
+    return PrintSettingModel.findOneAndUpdate({clinicId,branchId:branchId??null,isDefault:true},{$set:{...settings,paperSize:'A5',orientation:'portrait',updatedBy:actorId},$setOnInsert:{createdBy:actorId}},{upsert:true,new:true,runValidators:true,setDefaultsOnInsert:true});
   }
 
   async close() {
