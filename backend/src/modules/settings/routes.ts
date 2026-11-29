@@ -1,3 +1,6 @@
+import {PermissionPolicy,staffRoles} from '../users/permissionPolicy.js';
+import {getPermissionsForRole} from '@clinic-os/permissions';
+import {requireRole} from '../../middleware/authorize.js';
 import {configSchema,getBillingConfig,BillingConfigModel} from './billingConfig.js';
 import {createAuditLog} from '../../shared/audit.js';
 import sharp from 'sharp';
@@ -102,5 +105,16 @@ router.patch('/billing-config',authorize([PERMISSIONS.SETTINGS_MANAGE]),validate
  await BillingConfigModel.findOneAndUpdate({clinicId:req.tenantId!},{$set:parsed},{upsert:true,new:true,runValidators:true});
  await createAuditLog({clinicId:req.tenantId!,branchId:req.branchId,actorId:req.actor?.userId,module:'settings',resourceType:'billing_config',action:'update',summary:'Updated pharmacy and payment configuration',severity:'warning'});
  sendSuccess(res,parsed);
+}));
+router.get('/staff-permissions',requireRole('clinic_owner'),asyncHandler(async(req,res)=>{
+ const saved=await PermissionPolicy.find({tenantId:req.tenantId!}).lean();
+ sendSuccess(res,staffRoles.map(role=>({role,allowed:getPermissionsForRole(role),disabled:saved.find(p=>p.role===role)?.disabled??[]})));
+}));
+router.patch('/staff-permissions',requireRole('clinic_owner'),validate({body:z.object({role:z.enum(staffRoles),disabled:z.array(z.string()).max(100)})}),asyncHandler(async(req,res)=>{
+ const {role,disabled}=req.body as {role:(typeof staffRoles)[number];disabled:string[]};
+ if(disabled.some(p=>!getPermissionsForRole(role).some(a=>a===p)))throw new BadRequestError('Only permissions belonging to this role can be restricted');
+ await PermissionPolicy.findOneAndUpdate({tenantId:req.tenantId!,role},{$set:{disabled:[...new Set(disabled)]}},{upsert:true,runValidators:true});
+ await createAuditLog({clinicId:req.tenantId!,branchId:req.branchId,actorId:req.actor?.userId,module:'settings',resourceType:'staff_permission_policy',action:'permission_change',summary:'Staff role permissions updated',newSnapshot:{role,disabled},severity:'warning'});
+ sendSuccess(res,{role,disabled});
 }));
 export const settingsRoutes = router;
