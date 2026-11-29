@@ -1,3 +1,4 @@
+import { ExpenseCategory } from './model.js';
 import { expensesService } from './service.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { sendSuccess } from '../../shared/response.js';
@@ -50,9 +51,15 @@ router.post(
 router.patch(
   '/categories/:id',
   authorize([PERMISSIONS.EXPENSES_MANAGE]),
+  validate({body:z.object({name:z.string().trim().min(2).max(120),isActive:z.boolean()})}),
   updateCategoryController
 );
 
+router.get('/categories/all',authorize([PERMISSIONS.EXPENSES_MANAGE]),asyncHandler(async(req,res)=>{
+ await expensesService.seedCategories(req.tenantId!);
+ const categories=await ExpenseCategory.find({clinicId:req.tenantId}).sort({name:1}).lean();
+ sendSuccess(res,categories);
+}));
 // Recurring expense reminders
 router.get(
   '/recurring/due',
