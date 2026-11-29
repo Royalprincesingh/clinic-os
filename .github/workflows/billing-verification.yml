@@ -21,6 +21,6 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - name: Isolated monetary and configuration regression tests
-        run: npm exec -w @clinic-os/backend -- vitest run src/tests/billing-tax-regression.test.ts src/modules/settings/billingConfig.test.ts
+        run: npm exec -w @clinic-os/backend -- vitest run src/tests/billing-tax-regression.test.ts src/modules/settings/billingConfig.test.ts src/modules/pharmacy/prescriptionPolicy.test.ts
       - name: Audit critical dependency vulnerabilities
         run: npm audit --audit-level=critical
