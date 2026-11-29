@@ -13,16 +13,16 @@ import { PatientAdvanceModel } from './model.js';
 import { NotFoundError } from '../../shared/errors.js';
 import { createAuditLog } from '../../shared/audit.js';
 
-export const generateInvoicePdfController = asyncHandler(async (req: Request, res: Response) => {
-  const invoice = await InvoiceModel.findOne({ _id: req.params.id, clinicId: req.tenantId, branchId: req.branchId, archivedAt: null });
+export async function buildInvoicePdf(clinicId:string,branchId:string,id:string){
+  const invoice = await InvoiceModel.findOne({ _id: id, clinicId: clinicId, branchId: branchId, archivedAt: null });
   if (!invoice || !invoice.isLocked) throw new NotFoundError('Finalized invoice');
 
-  const finalized=await InvoiceSnapshotModel.findOne({clinicId:req.tenantId,branchId:req.branchId,invoiceId:invoice._id,snapshotType:'finalized'}).sort({createdAt:1}).lean();
+  const finalized=await InvoiceSnapshotModel.findOne({clinicId:clinicId,branchId:branchId,invoiceId:invoice._id,snapshotType:'finalized'}).sort({createdAt:1}).lean();
   const snapshot=finalized?.snapshotData as any;
-  const printSettings = snapshot?.printSettingsSnapshot??await a5PrintService.getPrintSettings(req.tenantId!,req.branchId!);
-  const settings=await ClinicSettingsModel.findOne({clinicId:req.tenantId,scope:'clinic'}).lean();
+  const printSettings = snapshot?.printSettingsSnapshot??await a5PrintService.getPrintSettings(clinicId,branchId);
+  const settings=await ClinicSettingsModel.findOne({clinicId:clinicId,scope:'clinic'}).lean();
 
-  const clinic = snapshot?.issuerSnapshot??await Clinic.findById(req.tenantId).lean();
+  const clinic = snapshot?.issuerSnapshot??await Clinic.findById(clinicId).lean();
   if (!clinic) throw new NotFoundError('Clinic profile');
   const pdf = await a5PrintService.generateInvoicePdf({
     clinicName: clinic.name,
@@ -73,6 +73,11 @@ export const generateInvoicePdfController = asyncHandler(async (req: Request, re
     termsAndConditions:snapshot?.documentSettingsSnapshot?snapshot.documentSettingsSnapshot.terms:settings?.billing?.termsAndConditions
   });
 
+  return {pdf,invoice};
+}
+
+export const generateInvoicePdfController=asyncHandler(async(req:Request,res:Response)=>{
+  const {pdf,invoice}=await buildInvoicePdf(req.tenantId!,req.branchId!,req.params.id!);
   res.set({
     'Content-Type': 'application/pdf',
     'Content-Disposition': `attachment; filename="${invoice.invoiceNumber}.pdf"`,
