@@ -14,9 +14,12 @@ export interface CreateServiceDto {
   code: string;
   name: string;
   category: ClinicServiceDocument['category'];
-  price: number;
-  taxPercent?: number;
-  durationMinutes?: number;
+  basePricePaise: number;
+  taxRateBps?: number;
+  isTaxInclusive?: boolean;
+  defaultDurationMinutes?: number;
+  description?: string;
+  sacHsnCode?: string;
 }
 
 export type UpdateServiceDto = Partial<CreateServiceDto> & { isActive?: boolean };
