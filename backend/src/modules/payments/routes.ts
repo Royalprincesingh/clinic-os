@@ -29,7 +29,7 @@ import {
 const router = Router();
 router.use(requireTenantContext);
 
-router.get('/', authorize([PERMISSIONS.PAYMENTS_COLLECT, PERMISSIONS.BILLING_READ]), listPaymentsController);
+router.get('/', authorize([PERMISSIONS.BILLING_READ]), listPaymentsController);
 router.post('/', authorize([PERMISSIONS.PAYMENTS_COLLECT]), recordPaymentController);
 router.post('/split', authorize([PERMISSIONS.PAYMENTS_COLLECT]), recordSplitPaymentController);
 router.post('/pending-due', authorize([PERMISSIONS.PAYMENTS_COLLECT]), collectPendingDueController);
@@ -38,7 +38,7 @@ router.post('/advance/apply', authorize([PERMISSIONS.PAYMENTS_COLLECT]), applyAd
 router.get('/advance/balance', authorize([PERMISSIONS.BILLING_READ]), getAdvanceBalanceController);
 router.post('/refund', authorize([PERMISSIONS.BILLING_WRITE]), requestRefundController);
 router.post('/refund/:id/approve', authorize([PERMISSIONS.REFUNDS_APPROVE]), approveRefundController);
-router.post('/refund/:id/process', authorize([PERMISSIONS.BILLING_WRITE]), processRefundController);
+router.post('/refund/:id/process', authorize([PERMISSIONS.REFUNDS_APPROVE]), processRefundController);
 router.get('/refunds', authorize([PERMISSIONS.BILLING_READ]), listRefundsController);
 router.post('/credit-note', authorize([PERMISSIONS.BILLING_WRITE]), createCreditNoteController);
 router.get('/credit-notes', authorize([PERMISSIONS.BILLING_READ]), listCreditNotesController);
