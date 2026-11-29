@@ -1,6 +1,11 @@
-import React from 'react';
-import ModuleWorkspacePage from '@/pages/common/ModuleWorkspacePage';
-
-export default function BillingPage() {
-  return <ModuleWorkspacePage moduleKey="billing" />;
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { billingApi } from '@/api';
+const money = (n:number) => (n/100).toLocaleString('en-IN',{style:'currency',currency:'INR'});
+export default function BillingPage(){
+ const [search,setSearch]=useState(''),[page,setPage]=useState(1),[error,setError]=useState('');
+ const q=useQuery({queryKey:['invoices',search,page],queryFn:()=>billingApi.listInvoices({search,page,limit:20})});
+ async function pdf(id:string){try{setError('');const blob=await billingApi.downloadInvoicePdf(id);const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='invoice-'+id+'.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);}catch(e){setError(e instanceof Error?e.message:String(e));}}
+ return <section className="space-y-4"><div className="flex items-center justify-between"><h1 className="text-2xl font-bold text-[#233876]">All Bills</h1><Link className="rounded-lg bg-[#233876] px-4 py-2 text-white" to="/clinic/billing/invoice/new">Create Bill</Link></div><input className="w-full rounded-lg border p-3" placeholder="Search invoice or patient" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>{error&&<p role="alert" className="text-red-700">{error}</p>}{q.isLoading?<p>Loading bills...</p>:q.isError?<p role="alert">{String(q.error)}</p>:<div className="overflow-auto rounded-xl border bg-white"><table className="w-full text-left text-sm"><thead><tr>{['Invoice','Patient','Type','Total','Paid','Due','Status','Action'].map(h=><th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{(q.data?.data??[]).map(i=><tr key={i._id} className="border-t"><td className="p-3">{i.invoiceNumber}</td><td className="p-3">{i.patientNameSnapshot}</td><td className="p-3">{i.invoiceType}</td><td className="p-3">{money(i.grandTotalPaise)}</td><td className="p-3">{money(i.paidAmountPaise)}</td><td className="p-3">{money(i.outstandingAmountPaise)}</td><td className="p-3">{i.status}</td><td className="p-3"><button type="button" className="text-[#233876] underline" onClick={()=>void pdf(i._id)}>A5 PDF</button></td></tr>)}</tbody></table>{!q.data?.data?.length&&<p className="p-5 text-slate-500">No bills found.</p>}</div>}<div className="flex gap-3 items-center"><button disabled={page===1} onClick={()=>setPage(p=>p-1)}>Previous</button><span>Page {page}</span><button disabled={!q.data?.meta?.hasNextPage} onClick={()=>setPage(p=>p+1)}>Next</button></div></section>;
 }
