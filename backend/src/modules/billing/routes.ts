@@ -24,7 +24,7 @@ import {
 const router = Router();
 router.use(requireTenantContext);
 
-router.post('/calculate', validate({ body: z.object({
+router.post('/calculate', authorize([PERMISSIONS.BILLING_WRITE]), validate({ body: z.object({
   items: z.array(z.object({
     serviceId: z.string().optional(),
     itemType: z.string().default('service'),
@@ -50,7 +50,6 @@ router.post('/draft', authorize([PERMISSIONS.BILLING_WRITE]), createDraftInvoice
 router.post('/:id/finalize', authorize([PERMISSIONS.BILLING_WRITE]), finalizeInvoiceController);
 router.post('/:id/cancel', authorize([PERMISSIONS.BILLING_VOID]), cancelInvoiceController);
 router.get('/dashboard-stats', authorize([PERMISSIONS.BILLING_READ, PERMISSIONS.DASHBOARD_VIEW]), getDashboardStatsController);
-router.get('/pending-dues', authorize([PERMISSIONS.BILLING_READ, PERMISSIONS.FINANCE_READ]), getPendingDuesController);
 router.get('/pending-dues', authorize([PERMISSIONS.BILLING_READ, PERMISSIONS.FINANCE_READ]), getPendingDuesController);
 router.get('/', authorize([PERMISSIONS.BILLING_READ]), listInvoicesController);
 router.get('/:id', authorize([PERMISSIONS.BILLING_READ]), getInvoiceController);
