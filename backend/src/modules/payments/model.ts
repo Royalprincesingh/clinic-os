@@ -397,12 +397,9 @@ CashClosingSchema.index({ clinicId: 1, branchId: 1, closingDate: -1 });
 
 export const Payment = (mongoose.models.Payment as mongoose.Model<IPayment>) || mongoose.model<IPayment>('Payment', PaymentSchema);
 export const Refund = (mongoose.models.Refund as mongoose.Model<IRefund>) || mongoose.model<IRefund>('Refund', RefundSchema);
-export const CreditNote = (mongoose.models.CreditNote as mongoose.Model<ICreditNote>) || mongoose.model<ICreditNote>('CreditNote', CreditNoteSchema);
+export { CreditNote } from '../billing/model.js';
 export const DebitNote = (mongoose.models.DebitNote as mongoose.Model<IDebitNote>) || mongoose.model<IDebitNote>('DebitNote', DebitNoteSchema);
-export const PatientAdvance =
-  (mongoose.models.PatientAdvance as mongoose.Model<IPatientAdvance>) || mongoose.model<IPatientAdvance>('PatientAdvance', PatientAdvanceSchema);
-export const CashSession =
-  (mongoose.models.CashSession as mongoose.Model<ICashSession>) || mongoose.model<ICashSession>('CashSession', CashSessionSchema);
-export const CashClosing =
-  (mongoose.models.CashClosing as mongoose.Model<ICashClosing>) || mongoose.model<ICashClosing>('CashClosing', CashClosingSchema);
+export { PatientAdvance } from '../billing/model.js';
+export { CashSession } from '../billing/model.js';
+export { CashClosing } from '../billing/model.js';
 export const PaymentModel = Payment;
