@@ -389,12 +389,16 @@ export class ExpensesService {
   }
 
   async createRecurringReminder(clinicId: string, branchId: string, input: { categoryId: string; categoryName: string; title: string; expectedAmountPaise: number; frequency?: string; dueDay?: number; reminderDaysBefore?: number; nextDueDate?: string; notes?: string }, actorId?: string) {
+    const category=await ExpenseCategory.findOne({_id:input.categoryId,clinicId,isActive:true}).lean();
+    if(!category)throw new Error('Invalid expense category');
     const nextDueDate = input.nextDueDate ? new Date(input.nextDueDate) : dayjs().add(1, 'month').toDate();
+    if(!Number.isFinite(nextDueDate.getTime()))throw new Error('Invalid due date');
+    if(await RecurringExpenseReminder.exists({clinicId,branchId,categoryId:category._id,title:input.title.trim(),isActive:true}))throw new Error('An active reminder already exists');
     return RecurringExpenseReminder.create({
       clinicId: new Types.ObjectId(clinicId),
       branchId: branchId ? new Types.ObjectId(branchId) : undefined,
       categoryId: new Types.ObjectId(input.categoryId),
-      categoryName: input.categoryName,
+      categoryName: category.name,
       title: input.title,
       expectedAmountPaise: input.expectedAmountPaise,
       frequency: input.frequency || 'monthly',
@@ -424,9 +428,9 @@ export class ExpensesService {
   }
 
   async deleteRecurringReminder(clinicId: string, reminderId: string) {
-    const result = await RecurringExpenseReminder.deleteOne({ _id: reminderId, clinicId });
-    if (result.deletedCount === 0) throw new Error('Recurring reminder not found.');
-    return { deleted: true };
+    const result = await RecurringExpenseReminder.updateOne({ _id: reminderId, clinicId },{$set:{isActive:false}});
+    if (result.matchedCount === 0) throw new Error('Recurring reminder not found.');
+    return { deleted: false, deactivated:true };
   }
 
   async getDueRecurringReminders(clinicId: string) {
