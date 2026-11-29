@@ -1,3 +1,4 @@
+import { ClinicSettingsModel } from '../settings/model.js';
 import { amountInWords } from '@clinic-os/utilities';
 import { Clinic } from '../branches/model.js';
 import type { Request, Response } from 'express';
@@ -15,7 +16,8 @@ export const generateInvoicePdfController = asyncHandler(async (req: Request, re
   const invoice = await InvoiceModel.findOne({ _id: req.params.id, clinicId: req.tenantId, branchId: req.branchId, archivedAt: null });
   if (!invoice || !invoice.isLocked) throw new NotFoundError('Finalized invoice');
 
-  const printSettings = await (globalThis as any).printSettingsCache?.get(`${req.tenantId}:${req.branchId}`) || {};
+  const printSettings = await a5PrintService.getPrintSettings(req.tenantId!,req.branchId!);
+  const settings=await ClinicSettingsModel.findOne({clinicId:req.tenantId,scope:'clinic'}).lean();
 
   const clinic = await Clinic.findById(req.tenantId).lean();
   if (!clinic) throw new NotFoundError('Clinic profile');
@@ -61,7 +63,9 @@ export const generateInvoicePdfController = asyncHandler(async (req: Request, re
     notes: invoice.notes,
     cancelled: invoice.status === 'cancelled',
     duplicate: false,
-    printSettings
+    printSettings,
+    footerNote:settings?.billing?.invoiceFooterNote,
+    termsAndConditions:settings?.billing?.termsAndConditions
   });
 
   res.set({
@@ -107,7 +111,8 @@ export const generatePaymentReceiptPdfController = asyncHandler(async (req: Requ
     balanceDue: receipt.balanceDueAfterPaise / 100,
     paymentMode: receipt.paymentMethod,
     amountInWords: amountInWords(receipt.amountPaise),
-    duplicate: false
+    duplicate: false,
+    printSettings:await a5PrintService.getPrintSettings(req.tenantId!,req.branchId!)
   });
 
   res.set({
@@ -152,7 +157,8 @@ export const generateCreditNotePdfController = asyncHandler(async (req: Request,
     paidAmount: 0,
     balanceDue: creditNote.creditAmountPaise / 100,
     amountInWords: amountInWords(creditNote.creditAmountPaise),
-    duplicate: false
+    duplicate: false,
+    printSettings:await a5PrintService.getPrintSettings(req.tenantId!,req.branchId!)
   });
 
   res.set({
@@ -197,7 +203,8 @@ export const generateAdvanceReceiptPdfController = asyncHandler(async (req: Requ
     paidAmount: advance.amountReceivedPaise / 100,
     balanceDue: advance.balancePaise / 100,
     amountInWords: amountInWords(advance.amountReceivedPaise),
-    duplicate: false
+    duplicate: false,
+    printSettings:await a5PrintService.getPrintSettings(req.tenantId!,req.branchId!)
   });
 
   res.set({
