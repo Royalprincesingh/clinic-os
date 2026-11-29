@@ -1,3 +1,5 @@
+import { ClinicSettingsModel } from '../settings/model.js';
+import { a5PrintService } from '../../services/print/a5PrintService.js';
 import { Medicine } from '../inventory/model.js';
 import { Clinic } from '../branches/model.js';
 import { NotFoundError, BadRequestError, ConflictError, ForbiddenError } from '../../shared/errors.js';
@@ -207,10 +209,10 @@ export class BillingService {
         patientId: new Types.ObjectId(input.patientId)
       })),
       subtotalPaise: calculation.totals.subtotalPaise,
-      totalItemDiscountsPaise: calculation.totals.totalDiscountPaise,
+      totalItemDiscountsPaise: calculation.lineItems.reduce((n,li)=>n+li.discountAmountPaise,0),
       invoiceLevelDiscountType: input.invoiceLevelDiscountType || 'none',
       invoiceLevelDiscountValue: input.invoiceLevelDiscountValue || 0,
-      invoiceLevelDiscountAmountPaise: calculation.totals.totalDiscountPaise,
+      invoiceLevelDiscountAmountPaise: Math.max(0,calculation.totals.totalDiscountPaise-calculation.lineItems.reduce((n,li)=>n+li.discountAmountPaise,0)),
       discountReason: input.discountReason,
       taxableTotalPaise: calculation.totals.taxableTotalPaise,
       cgstTotalPaise: calculation.totals.cgstTotalPaise,
@@ -267,13 +269,17 @@ export class BillingService {
       (invoice as any).updatedBy = actorId ? new Types.ObjectId(actorId) : undefined;
       await invoice.save({ session });
 
+      const issuer=await Clinic.findById(clinicId).select('name address city state postalCode primaryMobile primaryEmail gstin registrationNumber logoUrl').session(session).lean();
+      if(!issuer)throw new NotFoundError('Clinic profile');
+      const documentSettings=await ClinicSettingsModel.findOne({clinicId,scope:'clinic'}).session(session).lean();
+      const printSettings=await a5PrintService.getPrintSettings(clinicId,branchId);
       // Create immutable snapshot
       await InvoiceSnapshotModel.create([{
         clinicId, branchId,
         invoiceId: invoice._id,
         invoiceNumber: invoice.invoiceNumber,
         snapshotType: 'finalized',
-        snapshotData: invoice.toObject()
+        snapshotData: {...invoice.toObject(),issuerSnapshot:issuer,documentSettingsSnapshot:{footer:documentSettings?.billing?.invoiceFooterNote,terms:documentSettings?.billing?.termsAndConditions},printSettingsSnapshot:printSettings}
       }], { session });
 
       // Billing-only scope: invoice and immutable snapshot are authoritative; do not post synthetic ledger or commission entries.
