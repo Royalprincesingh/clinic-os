@@ -1,3 +1,4 @@
+import {whatsappRoutes} from './whatsapp/routes.js';
 import {notificationsRoutes} from './notifications/routes.js';
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth.js';
@@ -35,3 +36,5 @@ apiRouter.use('/audit-logs', auditLogsRoutes);
 apiRouter.use('/dashboard', dashboardRoutes);
 
 apiRouter.use('/notifications',notificationsRoutes);
+
+apiRouter.use('/whatsapp',whatsappRoutes);
