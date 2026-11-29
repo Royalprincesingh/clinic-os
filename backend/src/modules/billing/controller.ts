@@ -49,6 +49,7 @@ export const getInvoiceController = asyncHandler(async (req: Request, res: Respo
 });
 
 export const getInvoiceHistoryController = asyncHandler(async (req: Request, res: Response) => {
+  await billingService.getInvoice(req.tenantId!,req.branchId!,req.params.id!);
   const history = await billingService.getInvoiceHistory(req.tenantId!, req.params.id!);
   sendSuccess(res, history);
 });
