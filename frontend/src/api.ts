@@ -71,30 +71,25 @@ export interface ApiResponse<T> {
   meta?: PaginationMeta;
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const defaultClinicId = '67484d720000000000000001';
-  const defaultBranchId = '67484d720000000000000002';
-
+export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const user = session.user();
   let clinicId = user?.clinicId || user?.tenantId;
   let branchId = user?.branchId;
   if (!clinicId || !branchId) {
     try {
-      const clinicStore = JSON.parse(localStorage.getItem('clinic-store') ?? '{}');
+      const clinicStore = JSON.parse(localStorage.getItem('clinic-os-clinic') ?? '{}');
       if (!clinicId && clinicStore?.state?.clinicId) clinicId = clinicStore.state.clinicId;
       if (!branchId && clinicStore?.state?.activeBranchId) branchId = clinicStore.state.activeBranchId;
     } catch {}
   }
-  clinicId = clinicId || defaultClinicId;
-  branchId = branchId || defaultBranchId;
 
   const response = await fetch(`${API_URL}${path}`, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
       ...(session.token ? { Authorization: `Bearer ${session.token}` } : {}),
-      'x-clinic-id': clinicId,
-      'x-branch-id': branchId,
+      ...(clinicId ? { 'x-clinic-id': clinicId } : {}),
+      ...(branchId && branchId !== 'main' ? { 'x-branch-id': branchId } : {}),
       ...(options.headers as Record<string, string> | undefined)
     }
   });
@@ -1425,13 +1420,13 @@ export const billingApi = {
   downloadInvoicePdf(id: string): Promise<Blob> {
     const token = session.token;
     const user = session.user();
-    const clinicId = user?.tenantId || '67484d720000000000000001';
-    const branchId = user?.branchId || '67484d720000000000000002';
+    const clinicId = user?.clinicId || user?.tenantId;
+    const branchId = user?.branchId;
     return fetch(`${API_URL}/billing/${id}/pdf/invoice`, {
       headers: {
         Authorization: `Bearer ${token}`,
-        'x-clinic-id': clinicId,
-        'x-branch-id': branchId
+        ...(clinicId ? { 'x-clinic-id': clinicId } : {}),
+        ...(branchId && branchId !== 'main' ? { 'x-branch-id': branchId } : {})
       }
     }).then(async (r) => {
       if (!r.ok) throw new Error('Failed to download invoice PDF');
@@ -1442,13 +1437,13 @@ export const billingApi = {
   downloadPaymentReceiptPdf(id: string): Promise<Blob> {
     const token = session.token;
     const user = session.user();
-    const clinicId = user?.tenantId || '67484d720000000000000001';
-    const branchId = user?.branchId || '67484d720000000000000002';
+    const clinicId = user?.clinicId || user?.tenantId;
+    const branchId = user?.branchId;
     return fetch(`${API_URL}/billing/${id}/pdf/receipt`, {
       headers: {
         Authorization: `Bearer ${token}`,
-        'x-clinic-id': clinicId,
-        'x-branch-id': branchId
+        ...(clinicId ? { 'x-clinic-id': clinicId } : {}),
+        ...(branchId && branchId !== 'main' ? { 'x-branch-id': branchId } : {})
       }
     }).then(async (r) => {
       if (!r.ok) throw new Error('Failed to download receipt PDF');
