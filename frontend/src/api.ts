@@ -1438,6 +1438,8 @@ export const billingApi = {
     });
   },
 
+  downloadAdvancePdf(id:string):Promise<Blob>{return http.get<Blob>('/billing/advance/'+id+'/pdf',{responseType:'blob'}).then(r=>r.data);},
+  downloadCreditNotePdf(id:string):Promise<Blob>{return http.get<Blob>('/billing/credit-note/'+id+'/pdf',{responseType:'blob'}).then(r=>r.data);},
   // Payments
   listPayments(params: { page?: number; limit?: number } = {}): Promise<{ data: PaymentRecord[]; meta: PaginationMeta }> {
     const query = new URLSearchParams();
