@@ -292,16 +292,14 @@ export class BillingService {
   // Cancel invoice
   // ============================================================================
   async cancelInvoice(clinicId: string, branchId: string, invoiceId: string, reason: string, actorId?: string, approvedBy?: string) {
-    const invoice = await InvoiceModel.findOne({ _id: invoiceId, clinicId, branchId, archivedAt: null });
-    if (!invoice) throw new NotFoundError('Invoice');
-    if (invoice.status === 'cancelled') throw new ConflictError('Invoice already cancelled');
-    if (invoice.paidAmountPaise > 0 || invoice.advanceAppliedPaise > 0) {
-      throw new BadRequestError('This invoice cannot be cancelled until the refund workflow is completed');
-    }
-
-    const session = await mongoose.startSession();
-    session.startTransaction();
-    try {
+    if(typeof reason!=='string'||reason.trim().length<3||reason.length>500)throw new BadRequestError('Cancellation reason is required');
+    const session=await mongoose.startSession();session.startTransaction();
+    try{
+      const invoice=await InvoiceModel.findOne({_id:invoiceId,clinicId,branchId,status:{$ne:'cancelled'}}).session(session);
+      if(!invoice)throw new NotFoundError('Cancellable invoice');
+      if(invoice.paidAmountPaise>0||invoice.advanceAppliedPaise>0||invoice.creditNoteAmountPaise>0)throw new BadRequestError('Paid or adjusted invoices require the refund or credit workflow');
+      if(invoice.isLocked&&invoice.taxTotalPaise>0)throw new BadRequestError('Tax invoices require an authorized statutory adjustment');
+      invoice.outstandingAmountPaise=0;
       invoice.status = 'cancelled';
       invoice.paymentStatus = 'cancelled';
       invoice.cancelledAt = new Date();
