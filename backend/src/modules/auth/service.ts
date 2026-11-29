@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt, { type SignOptions } from 'jsonwebtoken';
 import mongoose, { Types } from 'mongoose';
 import type { UserRole } from '@clinic-os/shared-types';
-import { getPermissionsForRole } from '@clinic-os/permissions';
+import { effectivePermissions } from '../users/permissionPolicy.js';
 import { config } from '../../config/index.js';
 import { cacheDel, cacheGet, cacheSet } from '../../config/redis.js';
 import { createAuditLog } from '../../shared/audit.js';
@@ -343,7 +343,7 @@ export class AuthService {
       Array.isArray(user.branchIds) && user.branchIds.length > 0
         ? user.branchIds
         : [user.branchId];
-    const permissions = [...getPermissionsForRole(user.role)];
+    const permissions = await effectivePermissions(user.tenantId,user.role);
 
     const refreshTtlSeconds = parseDurationToSeconds(config.auth.refreshTokenTtl, 7 * 86400);
     const expiresAt = new Date(Date.now() + refreshTtlSeconds * 1000);
@@ -719,7 +719,7 @@ export class AuthService {
       Array.isArray(user.branchIds) && user.branchIds.length > 0
         ? user.branchIds
         : [user.branchId];
-    const permissions = [...getPermissionsForRole(user.role)];
+    const permissions = await effectivePermissions(user.tenantId,user.role);
 
     const nextAccessToken = signAccessToken({
       userId,
