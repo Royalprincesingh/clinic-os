@@ -40,7 +40,7 @@ router.post('/refund', authorize([PERMISSIONS.BILLING_WRITE]), requestRefundCont
 router.post('/refund/:id/approve', authorize([PERMISSIONS.REFUNDS_APPROVE]), approveRefundController);
 router.post('/refund/:id/process', authorize([PERMISSIONS.REFUNDS_APPROVE]), processRefundController);
 router.get('/refunds', authorize([PERMISSIONS.BILLING_READ]), listRefundsController);
-router.post('/credit-note', authorize([PERMISSIONS.BILLING_WRITE]), createCreditNoteController);
+router.post('/credit-note', authorize([PERMISSIONS.REFUNDS_APPROVE]), createCreditNoteController);
 router.get('/credit-notes', authorize([PERMISSIONS.BILLING_READ]), listCreditNotesController);
 
 export const paymentsRoutes = router;
