@@ -71,8 +71,11 @@ export function AppRoutes() {
             element={<ProtectedRoute requiredPermissions={[PERMISSIONS.PATIENTS_READ]} />}
           >
             <Route path="patients" element={<PatientsPage />} />
-            <Route path="patients/detail" element={<PatientDetailPage />} />
-            <Route path="patients/form" element={<PatientFormPage />} />
+            <Route path="patients/:id" element={<PatientDetailPage />} />
+            <Route element={<ProtectedRoute requiredPermissions={[PERMISSIONS.PATIENTS_WRITE]} />}>
+              <Route path="patients/form" element={<PatientFormPage />} />
+              <Route path="patients/:id/edit" element={<PatientFormPage />} />
+            </Route>
           </Route>
           <Route
             element={<ProtectedRoute requiredPermissions={[PERMISSIONS.DOCTORS_READ]} />}
