@@ -1,3 +1,6 @@
+import sharp from 'sharp';
+import { InvoiceSequenceModel } from '../billing/model.js';
+import { BadRequestError } from '../../shared/errors.js';
 import { a5PrintService } from '../../services/print/a5PrintService.js';
 import { ClinicSettingsModel } from './model.js';
 import { z } from 'zod';
@@ -64,5 +67,29 @@ router.get('/documents',authorize([PERMISSIONS.SETTINGS_MANAGE]),asyncHandler(as
 router.patch('/documents',authorize([PERMISSIONS.SETTINGS_MANAGE]),validate({body:documentSchema}),asyncHandler(async(req,res)=>{
  const s=await ClinicSettingsModel.findOneAndUpdate({clinicId:req.tenantId,scope:'clinic'},{$set:{'billing.invoiceFooterNote':req.body.invoiceFooterNote,'billing.termsAndConditions':req.body.termsAndConditions,updatedBy:req.actor?.userId}},{upsert:true,new:true,runValidators:true,setDefaultsOnInsert:true});
  sendSuccess(res,{invoiceFooterNote:s?.billing?.invoiceFooterNote??'',termsAndConditions:s?.billing?.termsAndConditions??''});
+}));
+router.get('/branding',authorize([PERMISSIONS.SETTINGS_MANAGE]),asyncHandler(async(req,res)=>{
+ const clinic=await Clinic.findById(req.tenantId).select('logoUrl').lean();
+ if(!clinic)throw new NotFoundError('Clinic profile');
+ sendSuccess(res,{logoUrl:clinic.logoUrl?.startsWith('data:image/')?clinic.logoUrl:''});
+}));
+router.patch('/branding',authorize([PERMISSIONS.SETTINGS_MANAGE]),validate({body:z.object({logoUrl:z.string().max(300000)})}),asyncHandler(async(req,res)=>{
+ let logoUrl='';
+ if(req.body.logoUrl){
+  const match=/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(req.body.logoUrl);
+  if(!match)throw new BadRequestError('Upload a PNG, JPEG or WebP logo');
+  try{const png=await sharp(Buffer.from(match[2]!,'base64'),{limitInputPixels:4000000}).resize(500,500,{fit:'inside',withoutEnlargement:true}).png().toBuffer();if(png.length>200000)throw Error('Large logo');logoUrl='data:image/png;base64,'+png.toString('base64');}catch{throw new BadRequestError('Invalid or oversized logo');}
+ }
+ const updated=await Clinic.findByIdAndUpdate(req.tenantId,{$set:{logoUrl}},{new:true}).select('logoUrl').lean();
+ if(!updated)throw new NotFoundError('Clinic profile');
+ sendSuccess(res,{logoUrl});
+}));
+router.get('/numbering',authorize([PERMISSIONS.SETTINGS_MANAGE]),asyncHandler(async(req,res)=>{
+ const seq=await InvoiceSequenceModel.findOne({clinicId:req.tenantId,branchId:req.branchId,entityType:'invoice'}).lean();
+ sendSuccess(res,{prefix:seq?.prefix??'INV',paddingLength:seq?.paddingLength??5,currentValue:seq?.currentValue??0});
+}));
+router.patch('/numbering',authorize([PERMISSIONS.SETTINGS_MANAGE]),validate({body:z.object({prefix:z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,6}$/),paddingLength:z.number().int().min(4).max(8)})}),asyncHandler(async(req,res)=>{
+ const seq=await InvoiceSequenceModel.findOneAndUpdate({clinicId:req.tenantId,branchId:req.branchId,entityType:'invoice'},{$set:{prefix:req.body.prefix,paddingLength:req.body.paddingLength,resetPolicy:'never'},$setOnInsert:{currentValue:0,separator:'-',isActive:true}},{upsert:true,new:true,runValidators:true});
+ sendSuccess(res,{prefix:seq.prefix,paddingLength:seq.paddingLength,currentValue:seq.currentValue});
 }));
 export const settingsRoutes = router;
