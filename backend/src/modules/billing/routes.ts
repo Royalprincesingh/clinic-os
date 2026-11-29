@@ -27,10 +27,11 @@ router.use(requireTenantContext);
 router.post('/calculate', authorize([PERMISSIONS.BILLING_WRITE]), validate({ body: z.object({
   items: z.array(z.object({
     serviceId: z.string().optional(),
+    medicineId: z.string().optional(),
     itemType: z.string().default('service'),
     description: z.string().min(1),
     quantity: z.number().int().min(1),
-    unitPricePaise: z.number().min(0),
+    unitPricePaise: z.number().int().min(0),
     discountType: z.enum(['none', 'flat', 'percent']).optional(),
     discountValue: z.number().min(0).optional(),
     taxRateBps: z.number().min(0).max(10000).optional(),

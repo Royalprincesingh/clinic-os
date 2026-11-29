@@ -1091,6 +1091,7 @@ export interface CreateInvoicePayload {
   financialYear?: string;
   items: Array<{
     serviceId?: string;
+    medicineId?: string;
     itemType: string;
     description: string;
     quantity: number;
