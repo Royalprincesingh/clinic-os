@@ -102,6 +102,14 @@ router.get('/billing-config',authorize([PERMISSIONS.BILLING_READ,PERMISSIONS.SET
 }));
 router.patch('/billing-config',authorize([PERMISSIONS.SETTINGS_MANAGE]),validate({body:configSchema}),asyncHandler(async(req,res)=>{
  const parsed=configSchema.parse(req.body);
+ if(parsed.upiQrImage){
+  try{
+   const base64=parsed.upiQrImage.split(',')[1]!;
+   const image=await sharp(Buffer.from(base64,'base64'),{limitInputPixels:4000000}).png().toBuffer();
+   if(image.length>200000)throw Error('Image too large');
+   parsed.upiQrImage='data:image/png;base64,'+image.toString('base64');
+  }catch{throw new BadRequestError('Invalid or oversized merchant QR image');}
+ }
  await BillingConfigModel.findOneAndUpdate({clinicId:req.tenantId!},{$set:parsed},{upsert:true,new:true,runValidators:true});
  await createAuditLog({clinicId:req.tenantId!,branchId:req.branchId,actorId:req.actor?.userId,module:'settings',resourceType:'billing_config',action:'update',summary:'Updated pharmacy and payment configuration',severity:'warning'});
  sendSuccess(res,parsed);
