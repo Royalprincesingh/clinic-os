@@ -18,10 +18,13 @@ describe('Phase 7 API Integration Tests — Accounting, Expenses & Financial Rep
   let testUserId: string;
 
   beforeAll(async () => {
+    if (process.env.NODE_ENV !== 'test' || !process.env.MONGODB_URI || !/\/(?:[\w-]*test[\w-]*)(?:\?|$)/i.test(process.env.MONGODB_URI)) {
+      throw new Error('Refusing integration tests without NODE_ENV=test and an explicit test database MONGODB_URI');
+    }
     await connectDatabase();
 
     // 1. Setup or find test clinic
-    let clinic = (await Clinic.findOne({ tenantId: '67484d720000000000000001' })) || (await Clinic.findOne());
+    let clinic = (await Clinic.findOne({ tenantId: '67484d720000000000000001' }));
     if (!clinic) {
       clinic = await Clinic.create({
         name: 'Oxford Test Clinic',
@@ -42,7 +45,7 @@ describe('Phase 7 API Integration Tests — Accounting, Expenses & Financial Rep
     testClinicId = String(clinic._id);
 
     // 2. Setup or find branch
-    let branch = (await Branch.findOne({ clinicId: clinic._id })) || (await Branch.findOne());
+    let branch = (await Branch.findOne({ clinicId: clinic._id }));
     if (!branch) {
       branch = await Branch.create({
         clinicId: clinic._id,
