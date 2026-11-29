@@ -1,3 +1,5 @@
+import {configSchema,getBillingConfig,BillingConfigModel} from './billingConfig.js';
+import {createAuditLog} from '../../shared/audit.js';
 import sharp from 'sharp';
 import { InvoiceSequenceModel } from '../billing/model.js';
 import { BadRequestError } from '../../shared/errors.js';
@@ -91,5 +93,14 @@ router.get('/numbering',authorize([PERMISSIONS.SETTINGS_MANAGE]),asyncHandler(as
 router.patch('/numbering',authorize([PERMISSIONS.SETTINGS_MANAGE]),validate({body:z.object({prefix:z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,6}$/),paddingLength:z.number().int().min(4).max(8)})}),asyncHandler(async(req,res)=>{
  const seq=await InvoiceSequenceModel.findOneAndUpdate({clinicId:req.tenantId,branchId:req.branchId,entityType:'invoice'},{$set:{prefix:req.body.prefix,paddingLength:req.body.paddingLength,resetPolicy:'never'},$setOnInsert:{currentValue:0,separator:'-',isActive:true}},{upsert:true,new:true,runValidators:true});
  sendSuccess(res,{prefix:seq.prefix,paddingLength:seq.paddingLength,currentValue:seq.currentValue});
+}));
+router.get('/billing-config',authorize([PERMISSIONS.BILLING_READ,PERMISSIONS.SETTINGS_MANAGE],{mode:'OR'}),asyncHandler(async(req,res)=>{
+ sendSuccess(res,await getBillingConfig(req.tenantId!));
+}));
+router.patch('/billing-config',authorize([PERMISSIONS.SETTINGS_MANAGE]),validate({body:configSchema}),asyncHandler(async(req,res)=>{
+ const parsed=configSchema.parse(req.body);
+ await BillingConfigModel.findOneAndUpdate({clinicId:req.tenantId!},{$set:parsed},{upsert:true,new:true,runValidators:true});
+ await createAuditLog({clinicId:req.tenantId!,branchId:req.branchId,actorId:req.actor?.userId,module:'settings',resourceType:'billing_config',action:'update',summary:'Updated pharmacy and payment configuration',severity:'warning'});
+ sendSuccess(res,parsed);
 }));
 export const settingsRoutes = router;
