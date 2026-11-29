@@ -7,7 +7,7 @@ export class ServicesCatalogService {
   async list(tenantId: string, branchId: string, pagination: PaginationParams) {
     const filter: Record<string, unknown> = { clinicId:tenantId, $or:[{branchId},{branchId:null}], status:{$ne:'archived'} };
     if (pagination.search) {
-      const term=pagination.search.slice(0,120).replace(/[.*+?^${}()|[\]\\]/g,'\\      filter.$or = [');
+      const term=pagination.search.slice(0,120).replace(/[.*+?^${}()|[\]\\]/g, ch => '\\'+ch);
       filter.$and = [{$or:[
         { name: { $regex: term, $options: 'i' } },
         { code: { $regex: term, $options: 'i' } }
