@@ -1,3 +1,4 @@
+import {getBillingConfig} from '../settings/billingConfig.js';
 import { ClinicSettingsModel } from '../settings/model.js';
 import { a5PrintService } from '../../services/print/a5PrintService.js';
 import { Medicine } from '../inventory/model.js';
@@ -273,13 +274,14 @@ export class BillingService {
       if(!issuer)throw new NotFoundError('Clinic profile');
       const documentSettings=await ClinicSettingsModel.findOne({clinicId,scope:'clinic'}).session(session).lean();
       const printSettings=await a5PrintService.getPrintSettings(clinicId,branchId);
+      const billingConfig=await getBillingConfig(clinicId);
       // Create immutable snapshot
       await InvoiceSnapshotModel.create([{
         clinicId, branchId,
         invoiceId: invoice._id,
         invoiceNumber: invoice.invoiceNumber,
         snapshotType: 'finalized',
-        snapshotData: {...invoice.toObject(),issuerSnapshot:issuer,documentSettingsSnapshot:{footer:documentSettings?.billing?.invoiceFooterNote,terms:documentSettings?.billing?.termsAndConditions},printSettingsSnapshot:printSettings}
+        snapshotData: {...invoice.toObject(),issuerSnapshot:issuer,pharmacySnapshot:{name:billingConfig.pharmacyName,licence:billingConfig.pharmacyLicence},documentSettingsSnapshot:{footer:documentSettings?.billing?.invoiceFooterNote,terms:documentSettings?.billing?.termsAndConditions},printSettingsSnapshot:printSettings}
       }], { session });
 
       // Billing-only scope: invoice and immutable snapshot are authoritative; do not post synthetic ledger or commission entries.
