@@ -19,7 +19,7 @@ import dayjs from 'dayjs';
 
 export class PaymentsService {
   async list(tenantId: string, branchId: string, pagination: PaginationParams) {
-    const filter = { tenantId, branchId, archivedAt: null };
+    const filter = { clinicId: tenantId, branchId, archivedAt: null };
     const [items, total] = await Promise.all([
       PaymentModel.find(filter).sort({ paymentDate: -1 }).skip(pagination.skip).limit(pagination.limit).lean(),
       PaymentModel.countDocuments(filter)
@@ -36,8 +36,11 @@ export class PaymentsService {
     const invoice = await InvoiceModel.findOne({ _id: input.invoiceId, clinicId, branchId, archivedAt: null });
     if (!invoice) throw new NotFoundError('Invoice');
 
-    const totalAmount = input.payments.reduce((sum, p) => sum + p.amount, 0);
-    if (totalAmount * 100 > invoice.outstandingAmountPaise) {
+    if (!invoice.isLocked || !['unpaid','partially_paid'].includes(invoice.status) || String(invoice.patientId) !== input.patientId) throw new BadRequestError('Payment requires a finalized outstanding invoice for this patient');
+    if (!Array.isArray(input.payments) || !input.payments.length || input.payments.some(p => !Number.isFinite(p.amount) || p.amount <= 0 || Math.abs(p.amount*100-Math.round(p.amount*100)) > 0.000001)) throw new BadRequestError('Invalid payment amount');
+    if (input.payments.length !== 1) throw new BadRequestError('Record each payment method separately until split payment accounting is verified');
+    const totalAmount = input.payments.reduce((sum, p) => sum + Math.round(p.amount*100), 0)/100;
+    if (Math.round(totalAmount * 100) > invoice.outstandingAmountPaise) {
       throw new BadRequestError('The selected payment amount exceeds the outstanding balance');
     }
 
@@ -47,12 +50,12 @@ export class PaymentsService {
       const paymentNumber = await generatePaymentNumber(clinicId, branchId);
 
       const payment = await PaymentModel.create([{
-        tenantId: clinicId, branchId,
+        clinicId, branchId,
         paymentNumber,
         invoiceId: input.invoiceId,
         patientId: input.patientId,
         cashSessionId: input.cashSessionId ? new Types.ObjectId(input.cashSessionId) : undefined,
-        amountPaise: totalAmount * 100,
+        amountPaise: Math.round(totalAmount * 100),
         unallocatedPaise: 0,
         currency: 'INR',
         paymentMethod: (input.payments[0]?.method || 'cash') as any,
@@ -70,12 +73,12 @@ export class PaymentsService {
           branchId: new Types.ObjectId(branchId),
           paymentId: payment[0]!._id,
           invoiceId: new Types.ObjectId(input.invoiceId),
-          amountAllocatedPaise: p.amount * 100,
+          amountAllocatedPaise: Math.round(p.amount * 100),
           allocatedBy: actorId ? new Types.ObjectId(actorId) : undefined
         }], { session });
       }
 
-      invoice.paidAmountPaise = invoice.paidAmountPaise + totalAmount * 100;
+      invoice.paidAmountPaise = invoice.paidAmountPaise + Math.round(totalAmount * 100);
       invoice.outstandingAmountPaise = Math.max(0, invoice.grandTotalPaise - invoice.paidAmountPaise);
       invoice.paymentStatus = invoice.outstandingAmountPaise === 0 ? 'successful' : 'pending';
       invoice.status = invoice.outstandingAmountPaise === 0 ? 'paid' : 'partially_paid';
@@ -139,7 +142,7 @@ export class PaymentsService {
       const paymentNumber = await generatePaymentNumber(clinicId, branchId);
 
       const payment = await PaymentModel.create([{
-        tenantId: clinicId, branchId,
+        clinicId, branchId,
         paymentNumber,
         patientId: input.patientId,
         cashSessionId: input.cashSessionId ? new Types.ObjectId(input.cashSessionId) : undefined,
@@ -243,7 +246,7 @@ export class PaymentsService {
       }], { session });
 
       await PaymentModel.create([{
-        tenantId: clinicId, branchId,
+        clinicId, branchId,
         paymentNumber: advanceNumber,
         invoiceId: undefined,
         patientId: new Types.ObjectId(input.patientId),
