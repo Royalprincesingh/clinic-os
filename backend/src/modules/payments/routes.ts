@@ -1,3 +1,7 @@
+import {PatientAdvanceModel} from '../billing/model.js';
+import {parsePagination,buildPaginationMeta} from '../../shared/pagination.js';
+import {asyncHandler} from '../../utils/asyncHandler.js';
+import {sendSuccess} from '../../shared/response.js';
 import { Router } from 'express';
 import { requireTenantContext, validate } from '../../middleware/index.js';
 import { authorize } from '../../middleware/authorize.js';
@@ -35,6 +39,12 @@ router.post('/split', authorize([PERMISSIONS.PAYMENTS_COLLECT]), recordSplitPaym
 router.post('/pending-due', authorize([PERMISSIONS.PAYMENTS_COLLECT]), collectPendingDueController);
 router.post('/advance', authorize([PERMISSIONS.PAYMENTS_COLLECT]), receiveAdvanceController);
 router.post('/advance/apply', authorize([PERMISSIONS.PAYMENTS_COLLECT]), applyAdvanceController);
+router.get('/advances',authorize([PERMISSIONS.BILLING_READ]),asyncHandler(async(req,res)=>{
+ const p=parsePagination(req.query as Record<string,unknown>);
+ const filter={clinicId:req.tenantId!,branchId:req.branchId!,...(typeof req.query.patientId==='string'?{patientId:req.query.patientId}:{})};
+ const [items,total]=await Promise.all([PatientAdvanceModel.find(filter).sort({receivedAt:-1}).skip(p.skip).limit(p.limit).lean(),PatientAdvanceModel.countDocuments(filter)]);
+ sendSuccess(res,items,{meta:buildPaginationMeta(p.page,p.limit,total)});
+}));
 router.get('/advance/balance', authorize([PERMISSIONS.BILLING_READ]), getAdvanceBalanceController);
 router.post('/refund', authorize([PERMISSIONS.BILLING_WRITE]), requestRefundController);
 router.post('/refund/:id/approve', authorize([PERMISSIONS.REFUNDS_APPROVE]), approveRefundController);
