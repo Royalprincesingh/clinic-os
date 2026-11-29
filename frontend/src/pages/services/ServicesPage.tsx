@@ -33,7 +33,7 @@ const CATEGORIES = [
   { value: 'consultation', label: 'Consultation' },
   { value: 'procedure', label: 'Procedure' },
   { value: 'therapy', label: 'Therapy' },
-  { value: 'other', label: 'Nursing & Care' },
+  { value: 'dressing', label: 'Dressing & Care' },
   { value: 'other', label: 'Other Service' }
 ];
 
