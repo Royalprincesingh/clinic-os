@@ -49,34 +49,34 @@ router.post(
 );
 router.patch(
   '/categories/:id',
-  authorize([PERMISSIONS.EXPENSES_MANAGE, PERMISSIONS.FINANCE_MANAGE]),
+  authorize([PERMISSIONS.EXPENSES_MANAGE]),
   updateCategoryController
 );
 
 // Recurring expense reminders
 router.get(
   '/recurring/due',
-  authorize([PERMISSIONS.EXPENSES_READ, PERMISSIONS.FINANCE_READ, PERMISSIONS.DASHBOARD_VIEW]),
+  authorize([PERMISSIONS.EXPENSES_READ]),
   getDueRecurringRemindersController
 );
 router.get(
   '/recurring',
-  authorize([PERMISSIONS.EXPENSES_READ, PERMISSIONS.FINANCE_READ]),
+  authorize([PERMISSIONS.EXPENSES_READ]),
   listRecurringRemindersController
 );
 router.post(
   '/recurring',
-  authorize([PERMISSIONS.EXPENSES_MANAGE, PERMISSIONS.FINANCE_MANAGE]),
+  authorize([PERMISSIONS.EXPENSES_MANAGE]),
   createRecurringReminderController
 );
 router.patch(
   '/recurring/:id',
-  authorize([PERMISSIONS.EXPENSES_MANAGE, PERMISSIONS.FINANCE_MANAGE]),
+  authorize([PERMISSIONS.EXPENSES_MANAGE]),
   updateRecurringReminderController
 );
 router.delete(
   '/recurring/:id',
-  authorize([PERMISSIONS.EXPENSES_MANAGE, PERMISSIONS.FINANCE_MANAGE]),
+  authorize([PERMISSIONS.EXPENSES_MANAGE]),
   deleteRecurringReminderController
 );
 
@@ -117,12 +117,13 @@ router.patch(
 );
 router.patch(
   '/:id/pay',
-  authorize([PERMISSIONS.EXPENSES_MANAGE, PERMISSIONS.FINANCE_MANAGE]),
+  authorize([PERMISSIONS.EXPENSES_MANAGE]),
   recordExpensePaymentController
 );
 router.patch(
   '/:id/cancel',
-  authorize([PERMISSIONS.EXPENSES_MANAGE, PERMISSIONS.FINANCE_MANAGE]),
+  authorize([PERMISSIONS.EXPENSES_MANAGE]),
+  validate({body:rejectExpenseSchema}),
   cancelExpenseController
 );
 router.patch(
