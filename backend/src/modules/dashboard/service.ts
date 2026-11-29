@@ -10,8 +10,8 @@ export class DashboardService{
   const scope={clinicId:new Types.ObjectId(clinicId),branchId:new Types.ObjectId(branchId)};
   const finalized={...scope,isLocked:true,status:{$nin:['draft','cancelled']}};
   const [registeredPatients,newPatientsToday,billed,collected,dues,expenses,recentBills]=await Promise.all([
-   PatientModel.countDocuments({clinicId:scope.clinicId,archivedAt:null}),
-   PatientModel.countDocuments({clinicId:scope.clinicId,archivedAt:null,createdAt:{$gte:start,$lte:end}}),
+   PatientModel.countDocuments({clinicId:{$in:[clinicId,scope.clinicId]},archivedAt:null}),
+   PatientModel.countDocuments({clinicId:{$in:[clinicId,scope.clinicId]},archivedAt:null,createdAt:{$gte:start,$lte:end}}),
    InvoiceModel.aggregate([{$match:{...finalized,finalizedAt:{$gte:start,$lte:end}}},{$group:{_id:null,total:{$sum:'$grandTotalPaise'},count:{$sum:1}}}]),
    PaymentModel.aggregate([{$match:{...scope,status:{$in:['captured','settled']},paymentDate:{$gte:start,$lte:end}}},{$group:{_id:null,total:{$sum:'$amountPaise'}}}]),
    InvoiceModel.aggregate([{$match:{...finalized,outstandingAmountPaise:{$gt:0}}},{$group:{_id:null,total:{$sum:'$outstandingAmountPaise'}}}]),
