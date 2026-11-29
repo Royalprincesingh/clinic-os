@@ -29,6 +29,8 @@ const IncomeExpensesPage = React.lazy(() => import('@/pages/finance/IncomeExpens
 const PendingDuesPage = React.lazy(() => import('@/pages/finance/PendingDuesPage'));
 const PaymentsListPage = React.lazy(() => import('@/pages/finance/PaymentsListPage'));
 const RefundsPage = React.lazy(() => import('@/pages/finance/RefundsPage'));
+const PatientAdvancesPage = React.lazy(() => import('@/pages/finance/PatientAdvancesPage'));
+const CreditNotesPage = React.lazy(() => import('@/pages/finance/CreditNotesPage'));
 const DayClosingPage = React.lazy(() => import('@/pages/finance/DayClosingPage'));
 const ReportsHubPage = React.lazy(() => import('@/pages/reports/ReportsHubPage'));
 
@@ -102,6 +104,8 @@ export function AppRoutes() {
             </Route>
             <Route path="billing/pending-dues" element={<PendingDuesPage />} />
             <Route path="billing/payments" element={<PaymentsListPage />} />
+            <Route path="billing/advances" element={<PatientAdvancesPage />} />
+            <Route path="billing/credit-notes" element={<CreditNotesPage />} />
             <Route path="billing/refunds" element={<RefundsPage />} />
             <Route path="billing/day-closing" element={<DayClosingPage />} />
             <Route path="billing/*" element={<Navigate to="/clinic/billing" replace />} />
