@@ -36,7 +36,7 @@ export class PatientsService {
     }
 
     if (pagination.search) {
-      const escaped=pagination.search.slice(0,120).replace(/[.*+?^${}()|[\]\\]/g,'\\const searchRegex = { $regex: pagination.search, $options: 'i' };');
+      const escaped=pagination.search.slice(0,120).replace(/[.*+?^${}()|[\]\\]/g, ch => '\\'+ch);
       const searchRegex = { $regex: escaped, $options: 'i' };
       filter.$and = [
         {
