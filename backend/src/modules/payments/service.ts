@@ -33,20 +33,22 @@ export class PaymentsService {
     payments: Array<{ amount: number; method: string; transactionReference?: string; notes?: string }>;
     cashSessionId?: string;
   }, actorId?: string) {
-    const invoice = await InvoiceModel.findOne({ _id: input.invoiceId, clinicId, branchId, archivedAt: null });
-    if (!invoice) throw new NotFoundError('Invoice');
-
-    if (!invoice.isLocked || !['unpaid','partially_paid'].includes(invoice.status) || String(invoice.patientId) !== input.patientId) throw new BadRequestError('Payment requires a finalized outstanding invoice for this patient');
     if (!Array.isArray(input.payments) || !input.payments.length || input.payments.some(p => !Number.isFinite(p.amount) || p.amount <= 0 || Math.abs(p.amount*100-Math.round(p.amount*100)) > 0.000001)) throw new BadRequestError('Invalid payment amount');
     if (input.payments.length !== 1) throw new BadRequestError('Record each payment method separately until split payment accounting is verified');
     const totalAmount = input.payments.reduce((sum, p) => sum + Math.round(p.amount*100), 0)/100;
-    if (Math.round(totalAmount * 100) > invoice.outstandingAmountPaise) {
-      throw new BadRequestError('The selected payment amount exceeds the outstanding balance');
-    }
 
     const session = await mongoose.startSession();
     session.startTransaction();
     try {
+      const invoice=await InvoiceModel.findOne({_id:input.invoiceId,clinicId,branchId,patientId:input.patientId,isLocked:true,status:{$in:['unpaid','partially_paid']}}).session(session);
+      if(!invoice)throw new BadRequestError('Select a finalized outstanding invoice for this patient');
+      const totalPaise=Math.round(totalAmount*100);
+      if(totalPaise>invoice.outstandingAmountPaise)throw new BadRequestError('Payment exceeds the outstanding balance');
+      const method=input.payments[0]!.method;
+      const reference=input.payments[0]!.transactionReference?.trim();
+      if(!['cash','upi','card','bank_transfer'].includes(method))throw new BadRequestError('Invalid payment method');
+      if(method!=='cash'&&!reference)throw new BadRequestError('Enter the confirmed transaction reference');
+      if(reference&&await PaymentModel.exists({clinicId,referenceNumber:reference,status:{$in:['captured','settled']}}).session(session))throw new BadRequestError('Payment reference already recorded');
       const paymentNumber = await generatePaymentNumber(clinicId, branchId);
 
       const payment = await PaymentModel.create([{
@@ -79,7 +81,7 @@ export class PaymentsService {
       }
 
       invoice.paidAmountPaise = invoice.paidAmountPaise + Math.round(totalAmount * 100);
-      invoice.outstandingAmountPaise = Math.max(0, invoice.grandTotalPaise - invoice.paidAmountPaise);
+      invoice.outstandingAmountPaise -= Math.round(totalAmount * 100);
       invoice.paymentStatus = invoice.outstandingAmountPaise === 0 ? 'successful' : 'pending';
       invoice.status = invoice.outstandingAmountPaise === 0 ? 'paid' : 'partially_paid';
       await invoice.save({ session });
@@ -100,7 +102,7 @@ export class PaymentsService {
 
       return payment[0];
     } catch (error) {
-      await session.abortTransaction();
+      if(session.inTransaction()) await session.abortTransaction();
       throw error;
     } finally {
       session.endSession();
@@ -133,7 +135,10 @@ export class PaymentsService {
     notes?: string;
     cashSessionId?: string;
   }, actorId?: string) {
-    const totalAmount = input.amount * 100;
+    if(!Number.isFinite(input.amount)||input.amount<=0||Math.abs(input.amount*100-Math.round(input.amount*100))>0.000001)throw new BadRequestError('Invalid payment amount');
+    if(!Array.isArray(input.invoiceIds)||!input.invoiceIds.length||new Set(input.invoiceIds).size!==input.invoiceIds.length)throw new BadRequestError('Select unique outstanding invoices');
+    if(input.invoiceIds.length===1)return this.recordPayment(clinicId,branchId,{invoiceId:input.invoiceIds[0]!,patientId:input.patientId,amount:input.amount,method:input.method,transactionReference:input.transactionReference,notes:input.notes,cashSessionId:input.cashSessionId},actorId);
+    const totalAmount = Math.round(input.amount * 100);
     let remaining = totalAmount;
 
     const session = await mongoose.startSession();
@@ -160,7 +165,7 @@ export class PaymentsService {
       for (const invoiceId of input.invoiceIds) {
         if (remaining <= 0) break;
         const invoice = await InvoiceModel.findOne({ _id: invoiceId, clinicId, branchId, archivedAt: null }).session(session);
-        if (!invoice) continue;
+        if (!invoice || String(invoice.patientId)!==input.patientId || !invoice.isLocked || !['unpaid','partially_paid'].includes(invoice.status)) throw new BadRequestError('Invalid outstanding invoice');
 
         const allocate = Math.min(remaining, invoice.outstandingAmountPaise);
         await PaymentAllocationModel.create([{
@@ -173,7 +178,7 @@ export class PaymentsService {
         }], { session });
 
         invoice.paidAmountPaise += allocate;
-        invoice.outstandingAmountPaise = Math.max(0, invoice.grandTotalPaise - invoice.paidAmountPaise);
+        invoice.outstandingAmountPaise -= allocate;
         invoice.paymentStatus = invoice.outstandingAmountPaise === 0 ? 'successful' : 'pending';
         invoice.status = invoice.outstandingAmountPaise === 0 ? 'paid' : 'partially_paid';
         await invoice.save({ session });
@@ -181,6 +186,7 @@ export class PaymentsService {
         remaining -= allocate;
       }
 
+      if(remaining!==0)throw new BadRequestError('Amount exceeds selected outstanding invoices');
       await session.commitTransaction();
 
       await createAuditLog({
@@ -197,7 +203,7 @@ export class PaymentsService {
 
       return payment[0];
     } catch (error) {
-      await session.abortTransaction();
+      if(session.inTransaction()) await session.abortTransaction();
       throw error;
     } finally {
       session.endSession();
