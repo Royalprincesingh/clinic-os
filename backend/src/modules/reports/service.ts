@@ -630,6 +630,104 @@ export class ReportsService {
   }
 
   /**
+   * GST Report: Aggregated HSN/SAC summary, taxable value, CGST, SGST, IGST, B2B vs B2C
+   */
+  async getGstReport(clinicId: string, branchId?: string, fromDate?: Date, toDate?: Date) {
+    const from = fromDate || dayjs().startOf('month').toDate();
+    const to = toDate || dayjs().endOf('month').toDate();
+
+    const query: Record<string, unknown> = {
+      clinicId: new Types.ObjectId(clinicId),
+      invoiceDate: { $gte: from, $lte: to },
+      status: { $nin: ['draft', 'cancelled'] }
+    };
+    if (branchId && branchId !== 'all') {
+      query.branchId = new Types.ObjectId(branchId);
+    }
+
+    const invoices = await Invoice.find(query).lean();
+
+    let totalTaxablePaise = 0;
+    let totalCgstPaise = 0;
+    let totalSgstPaise = 0;
+    let totalIgstPaise = 0;
+    let totalTaxPaise = 0;
+    let b2bInvoicesCount = 0;
+    let b2cInvoicesCount = 0;
+
+    const hsnMap = new Map<string, {
+      hsnSacCode: string;
+      description: string;
+      taxRatePercent: number;
+      taxableAmountPaise: number;
+      cgstAmountPaise: number;
+      sgstAmountPaise: number;
+      igstAmountPaise: number;
+      totalTaxPaise: number;
+      count: number;
+    }>();
+
+    for (const inv of invoices) {
+      if (inv.patientGstin) {
+        b2bInvoicesCount++;
+      } else {
+        b2cInvoicesCount++;
+      }
+
+      for (const item of (inv.items || [])) {
+        const code = item.hsnSacCode || '999312';
+        const rate = (item.taxRateBps || 0) / 100;
+        const taxable = item.taxableAmountPaise || 0;
+        const cgst = item.cgstAmountPaise || 0;
+        const sgst = item.sgstAmountPaise || 0;
+        const igst = item.igstAmountPaise || 0;
+        const tax = cgst + sgst + igst;
+
+        totalTaxablePaise += taxable;
+        totalCgstPaise += cgst;
+        totalSgstPaise += sgst;
+        totalIgstPaise += igst;
+        totalTaxPaise += tax;
+
+        const current = hsnMap.get(code) || {
+          hsnSacCode: code,
+          description: item.description || 'Clinical / Healthcare Service',
+          taxRatePercent: rate,
+          taxableAmountPaise: 0,
+          cgstAmountPaise: 0,
+          sgstAmountPaise: 0,
+          igstAmountPaise: 0,
+          totalTaxPaise: 0,
+          count: 0
+        };
+
+        current.taxableAmountPaise += taxable;
+        current.cgstAmountPaise += cgst;
+        current.sgstAmountPaise += sgst;
+        current.igstAmountPaise += igst;
+        current.totalTaxPaise += tax;
+        current.count += item.quantity || 1;
+
+        hsnMap.set(code, current);
+      }
+    }
+
+    return {
+      summary: {
+        totalInvoices: invoices.length,
+        b2bInvoicesCount,
+        b2cInvoicesCount,
+        totalTaxablePaise,
+        totalCgstPaise,
+        totalSgstPaise,
+        totalIgstPaise,
+        totalTaxPaise
+      },
+      hsnSummary: Array.from(hsnMap.values())
+    };
+  }
+
+  /**
    * Backward-compatibility stubs
    */
   async list(tenantId: string, branchId: string, pagination: PaginationParams) {

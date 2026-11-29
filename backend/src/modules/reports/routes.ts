@@ -12,6 +12,7 @@ import {
   getInventoryReportController,
   getHrPayrollReportController,
   getFinancialReportController,
+  getGstReportController,
   listReportsController,
   generateReportController
 } from './controller.js';
@@ -65,6 +66,11 @@ router.get(
   '/financial',
   authorize([PERMISSIONS.REPORTS_VIEW, PERMISSIONS.FINANCE_READ], { mode: 'OR' }),
   getFinancialReportController
+);
+router.get(
+  '/gst',
+  authorize([PERMISSIONS.REPORTS_VIEW, PERMISSIONS.FINANCE_READ], { mode: 'OR' }),
+  getGstReportController
 );
 
 // Saved custom reports

@@ -1,20 +1,25 @@
 import * as React from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Check,
-  CheckCircle2,
-  Download,
-  FileSpreadsheet,
-  FileText,
+  Receipt,
+  Plus,
+  Search,
   Filter,
+  CheckCircle2,
+  XCircle,
   IndianRupee,
   Layers,
-  Plus,
-  Receipt,
-  Search,
+  Download,
+  FileSpreadsheet,
+  Calendar,
+  AlertCircle,
+  CreditCard,
+  Banknote,
+  Clock,
+  Edit2,
   Trash2,
-  X,
-  XCircle
+  Bell,
+  Check
 } from 'lucide-react';
 import { api } from '@/api';
 import { formatPaise, rupeesToPaise, formatDate } from '@/utils/formatters';
@@ -22,48 +27,77 @@ import { useClinicStore } from '@/stores/clinicStore';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+
+const PAYMENT_METHODS = [
+  { value: 'all', label: 'All Payment Methods' },
+  { value: 'cash', label: 'Cash' },
+  { value: 'upi', label: 'UPI' },
+  { value: 'card', label: 'Card' },
+  { value: 'bank_transfer', label: 'Bank Transfer' },
+  { value: 'other', label: 'Other' }
+];
+
+const STATUS_OPTIONS = [
+  { value: 'all', label: 'All Statuses' },
+  { value: 'paid', label: 'Paid' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'submitted', label: 'Unpaid / Pending' },
+  { value: 'cancelled', label: 'Cancelled' },
+  { value: 'rejected', label: 'Rejected' }
+];
 
 export default function IncomeExpensesPage() {
   const queryClient = useQueryClient();
   const { clinicName, activeBranchId, branches } = useClinicStore();
   const currentBranch = branches.find((b) => b._id === activeBranchId || b.branchId === activeBranchId) || branches[0];
-  const currentClinic = { name: clinicName };
 
+  const [activeTab, setActiveTab] = React.useState<'expenses' | 'categories' | 'reminders'>('expenses');
   const [page, setPage] = React.useState(1);
   const [statusFilter, setStatusFilter] = React.useState<string>('all');
   const [categoryFilter, setCategoryFilter] = React.useState<string>('all');
   const [paymentMethodFilter, setPaymentMethodFilter] = React.useState<string>('all');
   const [search, setSearch] = React.useState('');
-  const [selectedBranchId, setSelectedBranchId] = React.useState<string>('all');
 
   // Modals state
   const [isRecordModalOpen, setIsRecordModalOpen] = React.useState(false);
-  const [rejectingExpenseId, setRejectingExpenseId] = React.useState<string | null>(null);
-  const [rejectReason, setRejectReason] = React.useState('');
+  const [payingExpense, setPayingExpense] = React.useState<any | null>(null);
+  const [payMethod, setPayMethod] = React.useState('cash');
+  const [payRef, setPayRef] = React.useState('');
 
-  // Form State
+  const [cancellingExpense, setCancellingExpense] = React.useState<any | null>(null);
+  const [cancelReason, setCancelReason] = React.useState('');
+
+  // Category Modal State
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = React.useState(false);
+  const [editingCategory, setEditingCategory] = React.useState<any | null>(null);
+  const [catCode, setCatCode] = React.useState('');
+  const [catName, setCatName] = React.useState('');
+  const [catBudget, setCatBudget] = React.useState<number | ''>('');
+
+  // Recurring Reminder Modal State
+  const [isReminderModalOpen, setIsReminderModalOpen] = React.useState(false);
+  const [remTitle, setRemTitle] = React.useState('');
+  const [remCatId, setRemCatId] = React.useState('');
+  const [remAmount, setRemAmount] = React.useState<number | ''>(5000);
+  const [remFrequency, setRemFrequency] = React.useState<'monthly' | 'weekly' | 'quarterly' | 'yearly'>('monthly');
+  const [remDueDay, setRemDueDay] = React.useState<number>(1);
+  const [remNotes, setRemNotes] = React.useState('');
+
+  // Form State for Expense
   const [title, setTitle] = React.useState('');
   const [categoryId, setCategoryId] = React.useState('');
   const [amountRupees, setAmountRupees] = React.useState<number | ''>('');
   const [taxRupees, setTaxRupees] = React.useState<number | ''>('');
-  const [paymentMethod, setPaymentMethod] = React.useState('bank_transfer');
+  const [paymentMethod, setPaymentMethod] = React.useState('cash');
+  const [paymentStatus, setPaymentStatus] = React.useState<'paid' | 'submitted'>('paid');
   const [vendorName, setVendorName] = React.useState('');
   const [vendorInvoiceNumber, setVendorInvoiceNumber] = React.useState('');
   const [expenseDate, setExpenseDate] = React.useState(new Date().toISOString().split('T')[0] || '');
   const [notes, setNotes] = React.useState('');
-  const [formBranchId, setFormBranchId] = React.useState('');
-
-  React.useEffect(() => {
-    if (currentBranch?._id && !formBranchId) {
-      setFormBranchId(currentBranch._id);
-    }
-  }, [currentBranch, formBranchId]);
-
-  const effectiveBranchId = selectedBranchId === 'all' ? undefined : selectedBranchId;
 
   // 1. Fetch Categories
   const { data: categories = [] } = useQuery({
@@ -72,14 +106,14 @@ export default function IncomeExpensesPage() {
   });
 
   // 2. Fetch Expenses List
-  const { data: expensesData, isLoading, refetch } = useQuery({
+  const { data: expensesData, isLoading } = useQuery({
     queryKey: [
       'expenses-list',
       page,
       statusFilter,
       categoryFilter,
       paymentMethodFilter,
-      effectiveBranchId,
+      currentBranch?._id,
       search
     ],
     queryFn: () =>
@@ -89,57 +123,119 @@ export default function IncomeExpensesPage() {
         status: statusFilter === 'all' ? undefined : statusFilter,
         categoryId: categoryFilter === 'all' ? undefined : categoryFilter,
         paymentMethod: paymentMethodFilter === 'all' ? undefined : paymentMethodFilter,
-        branchId: effectiveBranchId,
+        branchId: currentBranch?._id,
         search: search.trim() || undefined
       })
   });
 
   // 3. Fetch Expense Stats
   const { data: statsData } = useQuery({
-    queryKey: ['expense-stats', effectiveBranchId],
-    queryFn: () => api.getExpenseStats({ branchId: effectiveBranchId })
+    queryKey: ['expense-stats', currentBranch?._id],
+    queryFn: () => api.getExpenseStats({ branchId: currentBranch?._id })
   });
 
-  // Create Mutation
+  // 4. Fetch Recurring Reminders
+  const { data: reminders = [] } = useQuery({
+    queryKey: ['expense-reminders', currentBranch?._id],
+    queryFn: () => api.listRecurringReminders({ branchId: currentBranch?._id })
+  });
+
+  const expenses = expensesData?.data || [];
+  const meta = expensesData?.meta;
+
+  // Mutations
   const createMutation = useMutation({
     mutationFn: (payload: any) => api.createExpense(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['expenses-list'] });
       queryClient.invalidateQueries({ queryKey: ['expense-stats'] });
-      queryClient.invalidateQueries({ queryKey: ['finance-dashboard'] });
       setIsRecordModalOpen(false);
-      resetForm();
+      resetExpenseForm();
     }
   });
 
-  // Approve Mutation
-  const approveMutation = useMutation({
-    mutationFn: (id: string) => api.approveExpense(id),
+  const payMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: any }) => api.recordExpensePayment(id, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['expenses-list'] });
       queryClient.invalidateQueries({ queryKey: ['expense-stats'] });
-      queryClient.invalidateQueries({ queryKey: ['finance-dashboard'] });
+      setPayingExpense(null);
     }
   });
 
-  // Reject Mutation
-  const rejectMutation = useMutation({
-    mutationFn: ({ id, reason }: { id: string; reason: string }) => api.rejectExpense(id, reason),
+  const cancelMutation = useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => api.cancelExpense(id, reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['expenses-list'] });
       queryClient.invalidateQueries({ queryKey: ['expense-stats'] });
-      queryClient.invalidateQueries({ queryKey: ['finance-dashboard'] });
-      setRejectingExpenseId(null);
-      setRejectReason('');
+      setCancellingExpense(null);
+      setCancelReason('');
     }
   });
 
-  const resetForm = () => {
+  const saveCategoryMutation = useMutation({
+    mutationFn: async () => {
+      if (editingCategory) {
+        return api.updateExpenseCategory(editingCategory._id, {
+          name: catName.trim(),
+          monthlyBudgetPaise: catBudget ? Math.round(Number(catBudget) * 100) : 0
+        });
+      } else {
+        return api.createExpenseCategory({
+          code: catCode.trim().toUpperCase(),
+          name: catName.trim(),
+          monthlyBudgetPaise: catBudget ? Math.round(Number(catBudget) * 100) : 0
+        });
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['expense-categories'] });
+      setIsCategoryModalOpen(false);
+    }
+  });
+
+  const toggleCategoryMutation = useMutation({
+    mutationFn: (cat: any) =>
+      api.updateExpenseCategory(cat._id, { isActive: !cat.isActive }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['expense-categories'] });
+    }
+  });
+
+  const saveReminderMutation = useMutation({
+    mutationFn: async () => {
+      return api.createRecurringReminder({
+        categoryId: remCatId || categories[0]?._id,
+        title: remTitle.trim(),
+        expectedAmountPaise: Math.round(Number(remAmount || 0) * 100),
+        frequency: remFrequency,
+        dueDay: Number(remDueDay) || 1,
+        notes: remNotes.trim() || undefined
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['expense-reminders'] });
+      setIsReminderModalOpen(false);
+      setRemTitle('');
+      setRemAmount(5000);
+      setRemNotes('');
+    }
+  });
+
+  const deleteReminderMutation = useMutation({
+    mutationFn: (id: string) => api.deleteRecurringReminder(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['expense-reminders'] });
+    }
+  });
+
+  const resetExpenseForm = () => {
     setTitle('');
     setCategoryId('');
     setAmountRupees('');
     setTaxRupees('');
-    setPaymentMethod('bank_transfer');
+    setPaymentMethod('cash');
+    setPaymentStatus('paid');
     setVendorName('');
     setVendorInvoiceNumber('');
     setExpenseDate(new Date().toISOString().split('T')[0] || '');
@@ -148,7 +244,7 @@ export default function IncomeExpensesPage() {
 
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title || !categoryId || !amountRupees || amountRupees <= 0) return;
+    if (!title || !amountRupees || amountRupees <= 0) return;
 
     const netPaise = rupeesToPaise(Number(amountRupees));
     const taxPaise = taxRupees ? rupeesToPaise(Number(taxRupees)) : 0;
@@ -156,12 +252,13 @@ export default function IncomeExpensesPage() {
 
     createMutation.mutate({
       title,
-      categoryId,
-      branchId: formBranchId || currentBranch?._id,
+      categoryId: categoryId || categories[0]?._id,
+      branchId: currentBranch?._id,
       amountPaise: netPaise,
       taxAmountPaise: taxPaise,
       totalAmountPaise: totalPaise,
       paymentMethod,
+      autoApprove: paymentStatus === 'paid',
       vendorName: vendorName || undefined,
       vendorInvoiceNumber: vendorInvoiceNumber || undefined,
       expenseDate,
@@ -169,449 +266,830 @@ export default function IncomeExpensesPage() {
     });
   };
 
+  const exportExpensesCSV = () => {
+    if (expenses.length === 0) return;
+    const headers = ['Expense Number', 'Date', 'Category', 'Description', 'Vendor', 'Amount (INR)', 'Payment Method', 'Status'];
+    const rows = expenses.map((exp: any) => [
+      exp.expenseNumber,
+      formatDate(exp.expenseDate),
+      exp.categoryId?.name || 'General',
+      `"${(exp.description || '').replace(/"/g, '""')}"`,
+      `"${(exp.vendorName || '').replace(/"/g, '""')}"`,
+      (exp.totalAmountPaise / 100).toFixed(2),
+      exp.paymentMethod,
+      exp.status
+    ]);
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r: any[]) => r.join(','))].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `clinic_expenses_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   const getStatusBadge = (status: string) => {
     switch (status) {
-      case 'approved':
       case 'paid':
-        return <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200">Approved</Badge>;
+      case 'approved':
+        return <Badge variant="success">Paid</Badge>;
       case 'submitted':
-        return <Badge className="bg-amber-50 text-amber-700 border-amber-200">Pending Review</Badge>;
+        return <Badge variant="warning">Unpaid / Pending</Badge>;
+      case 'cancelled':
       case 'rejected':
-        return <Badge className="bg-rose-50 text-rose-700 border-rose-200">Rejected</Badge>;
+        return <Badge variant="danger">Cancelled</Badge>;
       default:
         return <Badge variant="outline">{status}</Badge>;
     }
   };
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="p-6 max-w-7xl mx-auto space-y-6">
       <PageHeader
-        title="Income & Expenses"
-        description="Manage clinic disbursements, vendor payments, tax deductions and automated ledger journal postings"
-        breadcrumbs={[
-          { label: 'Clinic', to: '/clinic/dashboard' },
-          { label: 'Finance', to: '/clinic/finance/dashboard' },
-          { label: 'Expenses', to: '/clinic/finance/expenses' }
-        ]}
+        title="Expense Management"
+        description="Record disbursements, vendor payables, recurring overhead reminders, and category allocations"
         actions={
-          <Button
-            onClick={() => setIsRecordModalOpen(true)}
-            size="sm"
-            className="gap-1.5 bg-[#233876] hover:bg-[#1B2C60] text-white"
-          >
-            <Plus className="w-4 h-4" />
-            Record Expense
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={exportExpensesCSV}
+              className="gap-1.5 border-border"
+            >
+              <Download className="w-4 h-4 text-ink-muted" />
+              Export CSV
+            </Button>
+            <Button
+              onClick={() => setIsRecordModalOpen(true)}
+              size="sm"
+              className="gap-1.5 bg-primary hover:bg-primary-hover text-white shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              Add Expense
+            </Button>
+          </div>
         }
       />
 
-      {/* Stats Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="border border-slate-200 bg-white shadow-xs rounded-xl">
-          <CardContent className="p-5">
-            <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">Total Approved Expenses</span>
-            <h3 className="text-2xl font-bold tracking-tight text-slate-900 mt-2">
-              {formatPaise(statsData?.totalApprovedPaise || 0)}
+      {/* Primary Financial Metric Summary Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+        <Card className="border-border shadow-xs bg-surface">
+          <CardContent className="p-4">
+            <span className="text-[11px] font-semibold text-ink-muted uppercase tracking-wider">Today's Expenses</span>
+            <h3 className="text-xl font-bold tracking-tight text-ink mt-1.5">
+              {formatPaise(statsData?.todayExpensesPaise || 0)}
             </h3>
-            <p className="text-xs text-slate-500 mt-1">Disbursed across selected branch</p>
+            <p className="text-[11px] text-ink-muted mt-0.5">Disbursed today</p>
           </CardContent>
         </Card>
 
-        <Card className="border border-slate-200 bg-white shadow-xs rounded-xl">
-          <CardContent className="p-5">
-            <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">Pending Approvals</span>
-            <h3 className="text-2xl font-bold tracking-tight text-amber-600 mt-2">
-              {formatPaise(statsData?.pendingApprovalAmountPaise || 0)}
+        <Card className="border-border shadow-xs bg-surface">
+          <CardContent className="p-4">
+            <span className="text-[11px] font-semibold text-ink-muted uppercase tracking-wider">This Month's</span>
+            <h3 className="text-xl font-bold tracking-tight text-ink mt-1.5">
+              {formatPaise(statsData?.thisMonthExpensesPaise || 0)}
             </h3>
-            <p className="text-xs text-slate-500 mt-1">{statsData?.pendingApprovalCount || 0} bills awaiting review</p>
+            <p className="text-[11px] text-ink-muted mt-0.5">Current month total</p>
           </CardContent>
         </Card>
 
-        <Card className="border border-slate-200 bg-white shadow-xs rounded-xl">
-          <CardContent className="p-5">
-            <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">Input GST / Tax Paid</span>
-            <h3 className="text-2xl font-bold tracking-tight text-slate-900 mt-2">
-              {formatPaise(statsData?.totalTaxPaidPaise || 0)}
+        <Card className="border-border shadow-xs bg-surface">
+          <CardContent className="p-4">
+            <span className="text-[11px] font-semibold text-ink-muted uppercase tracking-wider">Cash Expenses</span>
+            <h3 className="text-xl font-bold tracking-tight text-primary mt-1.5">
+              {formatPaise(statsData?.cashExpensesPaise || 0)}
             </h3>
-            <p className="text-xs text-slate-500 mt-1">Eligible for GST tax input credit</p>
+            <p className="text-[11px] text-ink-muted mt-0.5">From cash drawer</p>
           </CardContent>
         </Card>
 
-        <Card className="border border-slate-200 bg-white shadow-xs rounded-xl">
-          <CardContent className="p-5">
-            <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">Total Recorded Bills</span>
-            <h3 className="text-2xl font-bold tracking-tight text-slate-900 mt-2">
-              {statsData?.totalBillsCount || 0}
+        <Card className="border-border shadow-xs bg-surface">
+          <CardContent className="p-4">
+            <span className="text-[11px] font-semibold text-ink-muted uppercase tracking-wider">Online Expenses</span>
+            <h3 className="text-xl font-bold tracking-tight text-secondary mt-1.5">
+              {formatPaise(statsData?.onlineExpensesPaise || 0)}
             </h3>
-            <p className="text-xs text-slate-500 mt-1">Operating expense items</p>
+            <p className="text-[11px] text-ink-muted mt-0.5">UPI / Card / Bank</p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-border shadow-xs bg-surface col-span-2 sm:col-span-1">
+          <CardContent className="p-4">
+            <span className="text-[11px] font-semibold text-ink-muted uppercase tracking-wider">Pending Payments</span>
+            <h3 className="text-xl font-bold tracking-tight text-warning mt-1.5">
+              {formatPaise(statsData?.pendingExpensesPaise || 0)}
+            </h3>
+            <p className="text-[11px] text-ink-muted mt-0.5">{statsData?.pendingCount || 0} bills pending</p>
           </CardContent>
         </Card>
       </div>
 
-      {/* Filter and Search Bar */}
-      <Card className="border border-slate-200 bg-white shadow-xs rounded-xl">
-        <CardContent className="p-4 space-y-3">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-3">
-            {/* Search Input */}
-            <div className="relative w-full md:w-80">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
+      {/* Tabs Row */}
+      <div className="flex items-center gap-2 border-b border-border pb-2">
+        <button
+          onClick={() => setActiveTab('expenses')}
+          className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+            activeTab === 'expenses'
+              ? 'bg-primary text-white shadow-xs'
+              : 'text-ink-muted hover:text-ink hover:bg-ice-100'
+          }`}
+        >
+          All Expenses
+        </button>
+        <button
+          onClick={() => setActiveTab('categories')}
+          className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+            activeTab === 'categories'
+              ? 'bg-primary text-white shadow-xs'
+              : 'text-ink-muted hover:text-ink hover:bg-ice-100'
+          }`}
+        >
+          Category Master ({categories.length})
+        </button>
+        <button
+          onClick={() => setActiveTab('reminders')}
+          className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+            activeTab === 'reminders'
+              ? 'bg-primary text-white shadow-xs'
+              : 'text-ink-muted hover:text-ink hover:bg-ice-100'
+          }`}
+        >
+          Recurring Reminders ({reminders.length})
+        </button>
+      </div>
+
+      {/* TAB 1: ALL EXPENSES */}
+      {activeTab === 'expenses' && (
+        <div className="space-y-4">
+          {/* Filters Bar */}
+          <div className="bg-surface p-4 rounded-xl border border-border shadow-xs flex flex-wrap items-center gap-3">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2" />
+              <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search expense, vendor, bill #..."
-                className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-[#233876]"
+                className="pl-9 bg-background border-border text-xs"
               />
             </div>
 
-            {/* Filters */}
-            <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-              {/* Status Filter */}
-              <select
+            <div className="w-40">
+              <Select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#233876]"
-              >
-                <option value="all">All Statuses</option>
-                <option value="submitted">Pending Review</option>
-                <option value="approved">Approved</option>
-                <option value="rejected">Rejected</option>
-              </select>
+                options={STATUS_OPTIONS}
+              />
+            </div>
 
-              {/* Category Filter */}
-              <select
+            <div className="w-48">
+              <Select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#233876]"
-              >
-                <option value="all">All Categories</option>
-                {categories.map((c: any) => (
-                  <option key={c._id} value={c._id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: 'all', label: 'All Categories' },
+                  ...categories.map((c: any) => ({ value: c._id, label: c.name }))
+                ]}
+              />
+            </div>
 
-              {/* Payment Mode */}
-              <select
+            <div className="w-40">
+              <Select
                 value={paymentMethodFilter}
                 onChange={(e) => setPaymentMethodFilter(e.target.value)}
-                className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#233876]"
-              >
-                <option value="all">All Modes</option>
-                <option value="cash">Cash</option>
-                <option value="bank_transfer">Bank Transfer</option>
-                <option value="upi">UPI</option>
-                <option value="card">Card</option>
-                <option value="cheque">Cheque</option>
-              </select>
-
-              {/* Branch Filter */}
-              <select
-                value={selectedBranchId}
-                onChange={(e) => setSelectedBranchId(e.target.value)}
-                className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#233876]"
-              >
-                <option value="all">All Branches</option>
-                {branches?.map((b) => (
-                  <option key={b._id} value={b._id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
+                options={PAYMENT_METHODS}
+              />
             </div>
           </div>
-        </CardContent>
-      </Card>
 
-      {/* Expenses Table */}
-      <Card className="border border-slate-200 bg-white shadow-xs rounded-xl overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50/75 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider">
-              <tr>
-                <th className="px-5 py-3.5">Expense #</th>
-                <th className="px-5 py-3.5">Date</th>
-                <th className="px-5 py-3.5">Title & Category</th>
-                <th className="px-5 py-3.5">Vendor / Bill #</th>
-                <th className="px-5 py-3.5">Payment Mode</th>
-                <th className="px-5 py-3.5 text-right">Amount (Excl. Tax)</th>
-                <th className="px-5 py-3.5 text-right">GST / Tax</th>
-                <th className="px-5 py-3.5 text-right">Total Disbursed</th>
-                <th className="px-5 py-3.5 text-center">Status</th>
-                <th className="px-5 py-3.5 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {isLoading ? (
+          {/* Expenses Table */}
+          <div className="bg-surface rounded-xl border border-border shadow-xs overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-background text-ink-muted border-b border-border text-xs uppercase tracking-wider font-semibold">
+                  <tr>
+                    <th className="py-3 px-4">Expense #</th>
+                    <th className="py-3 px-4">Date</th>
+                    <th className="py-3 px-4">Category</th>
+                    <th className="py-3 px-4">Description / Payee</th>
+                    <th className="py-3 px-4">Amount</th>
+                    <th className="py-3 px-4">Method</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {isLoading ? (
+                    <tr>
+                      <td colSpan={8} className="py-8 text-center text-ink-muted">
+                        Loading expenses...
+                      </td>
+                    </tr>
+                  ) : expenses.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-12 text-center text-ink-muted">
+                        <Receipt className="w-10 h-10 mx-auto text-ink-muted/40 mb-3" />
+                        <p className="font-medium text-ink">No expenses found</p>
+                        <p className="text-xs mt-1">Record clinic operating expenses to keep financial ledgers accurate.</p>
+                      </td>
+                    </tr>
+                  ) : (
+                    expenses.map((exp: any) => (
+                      <tr key={exp._id} className="hover:bg-ice-50/50 transition-colors">
+                        <td className="py-3 px-4 font-mono font-medium text-primary text-xs">
+                          {exp.expenseNumber}
+                        </td>
+                        <td className="py-3 px-4 text-xs text-ink whitespace-nowrap">
+                          {formatDate(exp.expenseDate)}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="px-2 py-0.5 rounded text-xs bg-ice-100 text-primary font-medium border border-primary/10">
+                            {exp.categoryId?.name || 'General'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="font-medium text-ink line-clamp-1">{exp.description}</div>
+                          {exp.vendorName && (
+                            <div className="text-xs text-ink-muted">Payee: {exp.vendorName}</div>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 font-semibold text-ink whitespace-nowrap">
+                          {formatPaise(exp.totalAmountPaise)}
+                        </td>
+                        <td className="py-3 px-4 capitalize text-xs text-ink font-medium">
+                          {exp.paymentMethod?.replace('_', ' ')}
+                        </td>
+                        <td className="py-3 px-4">
+                          {getStatusBadge(exp.status)}
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap space-x-1">
+                          {exp.status === 'submitted' && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setPayingExpense(exp);
+                                setPayMethod('cash');
+                                setPayRef('');
+                              }}
+                              className="text-xs text-success border-success/30 hover:bg-success/10 h-7 px-2"
+                            >
+                              Record Pay
+                            </Button>
+                          )}
+                          {exp.status !== 'cancelled' && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setCancellingExpense(exp);
+                                setCancelReason('');
+                              }}
+                              className="text-xs text-danger hover:bg-danger/10 h-7 px-2"
+                            >
+                              Cancel
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: CATEGORY MASTER */}
+      {activeTab === 'categories' && (
+        <div className="space-y-4">
+          <div className="flex justify-between items-center bg-surface p-4 rounded-xl border border-border shadow-xs">
+            <div>
+              <h4 className="font-semibold text-ink text-sm">Expense Categories (16 Default Categories)</h4>
+              <p className="text-xs text-ink-muted">Configurable clinical and operational disbursement heads</p>
+            </div>
+            <Button
+              size="sm"
+              onClick={() => {
+                setEditingCategory(null);
+                setCatCode('');
+                setCatName('');
+                setCatBudget('');
+                setIsCategoryModalOpen(true);
+              }}
+              className="bg-primary hover:bg-primary-hover text-white text-xs gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              New Category
+            </Button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+            {categories.map((cat: any) => (
+              <Card key={cat._id} className="border-border shadow-xs bg-surface">
+                <CardContent className="p-4 space-y-2">
+                  <div className="flex justify-between items-start">
+                    <span className="font-mono text-[11px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded">
+                      {cat.code}
+                    </span>
+                    <Badge
+                      variant={cat.isActive !== false ? 'success' : 'outline'}
+                      className="cursor-pointer select-none text-[10px]"
+                      onClick={() => toggleCategoryMutation.mutate(cat)}
+                    >
+                      {cat.isActive !== false ? 'Active' : 'Inactive'}
+                    </Badge>
+                  </div>
+                  <h5 className="font-bold text-ink text-sm">{cat.name}</h5>
+                  <div className="text-xs text-ink-muted flex items-center justify-between pt-1 border-t border-border">
+                    <span>Monthly Cap:</span>
+                    <span className="font-semibold text-ink">
+                      {cat.monthlyBudgetPaise ? formatPaise(cat.monthlyBudgetPaise) : 'No limit'}
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: RECURRING REMINDERS */}
+      {activeTab === 'reminders' && (
+        <div className="space-y-4">
+          <div className="flex justify-between items-center bg-surface p-4 rounded-xl border border-border shadow-xs">
+            <div>
+              <h4 className="font-semibold text-ink text-sm">Recurring Overhead Reminders</h4>
+              <p className="text-xs text-ink-muted">Scheduled alerts for rent, utilities, salaries, and routine obligations</p>
+            </div>
+            <Button
+              size="sm"
+              onClick={() => {
+                setRemTitle('');
+                setRemCatId(categories[0]?._id || '');
+                setRemAmount(5000);
+                setRemFrequency('monthly');
+                setRemDueDay(1);
+                setRemNotes('');
+                setIsReminderModalOpen(true);
+              }}
+              className="bg-primary hover:bg-primary-hover text-white text-xs gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add Reminder
+            </Button>
+          </div>
+
+          <div className="bg-surface rounded-xl border border-border shadow-xs overflow-hidden">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-background text-ink-muted border-b border-border text-xs uppercase tracking-wider font-semibold">
                 <tr>
-                  <td colSpan={10} className="px-5 py-10 text-center text-slate-400">
-                    Loading expenses...
-                  </td>
+                  <th className="py-3 px-4">Reminder Title</th>
+                  <th className="py-3 px-4">Category</th>
+                  <th className="py-3 px-4">Expected Amount</th>
+                  <th className="py-3 px-4">Frequency</th>
+                  <th className="py-3 px-4">Due Date / Cycle</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
-              ) : expensesData?.data && expensesData.data.length > 0 ? (
-                expensesData.data.map((exp: any) => (
-                  <tr key={exp._id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="px-5 py-3.5 font-mono font-medium text-[#233876]">{exp.expenseNumber}</td>
-                    <td className="px-5 py-3.5 text-slate-600">{formatDate(exp.expenseDate)}</td>
-                    <td className="px-5 py-3.5">
-                      <p className="font-semibold text-slate-900">{exp.title}</p>
-                      <p className="text-[11px] text-slate-500">
-                        {exp.categoryId?.name || exp.categoryName || 'General'}
-                      </p>
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <p className="text-slate-800">{exp.vendorName || '—'}</p>
-                      {exp.vendorInvoiceNumber && (
-                        <p className="text-[11px] font-mono text-slate-400">Bill: {exp.vendorInvoiceNumber}</p>
-                      )}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <span className="uppercase text-[11px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
-                        {exp.paymentMethod.replace('_', ' ')}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 text-right text-slate-700">{formatPaise(exp.amountPaise)}</td>
-                    <td className="px-5 py-3.5 text-right text-slate-500">{formatPaise(exp.taxAmountPaise || 0)}</td>
-                    <td className="px-5 py-3.5 text-right font-bold text-slate-900">
-                      {formatPaise(exp.totalAmountPaise)}
-                    </td>
-                    <td className="px-5 py-3.5 text-center">{getStatusBadge(exp.status)}</td>
-                    <td className="px-5 py-3.5 text-right">
-                      {exp.status === 'submitted' ? (
-                        <div className="flex items-center justify-end gap-1.5">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => approveMutation.mutate(exp._id)}
-                            disabled={approveMutation.isPending}
-                            className="h-7 px-2 text-[11px] text-emerald-700 bg-emerald-50 border-emerald-200 hover:bg-emerald-100"
-                          >
-                            <Check className="w-3 h-3 mr-1" />
-                            Approve
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setRejectingExpenseId(exp._id)}
-                            className="h-7 px-2 text-[11px] text-rose-700 bg-rose-50 border-rose-200 hover:bg-rose-100"
-                          >
-                            <X className="w-3 h-3 mr-1" />
-                            Reject
-                          </Button>
-                        </div>
-                      ) : (
-                        <span className="text-[11px] text-slate-400">
-                          {exp.status === 'approved' ? 'Journal Posted' : 'Closed'}
-                        </span>
-                      )}
+              </thead>
+              <tbody className="divide-y divide-border">
+                {reminders.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-12 text-center text-ink-muted">
+                      <Bell className="w-10 h-10 mx-auto text-ink-muted/40 mb-3" />
+                      <p className="font-medium text-ink">No recurring reminders scheduled</p>
+                      <p className="text-xs mt-1">Configure monthly clinic rent, electricity or staff salary alerts.</p>
                     </td>
                   </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={10} className="px-5 py-12 text-center text-slate-400">
-                    No expense records found matching current criteria
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  reminders.map((rem: any) => (
+                    <tr key={rem._id} className="hover:bg-ice-50/50">
+                      <td className="py-3 px-4 font-semibold text-ink">
+                        {rem.title}
+                      </td>
+                      <td className="py-3 px-4 text-xs font-medium text-primary">
+                        {rem.categoryName}
+                      </td>
+                      <td className="py-3 px-4 font-bold text-ink">
+                        ₹{(rem.expectedAmountPaise / 100).toLocaleString('en-IN')}
+                      </td>
+                      <td className="py-3 px-4 capitalize text-xs text-ink">
+                        {rem.frequency}
+                      </td>
+                      <td className="py-3 px-4 text-xs text-ink">
+                        Day {rem.dueDay} of cycle ({formatDate(rem.nextDueDate)})
+                      </td>
+                      <td className="py-3 px-4">
+                        <Badge variant={rem.isActive ? 'success' : 'outline'}>
+                          {rem.isActive ? 'Active' : 'Paused'}
+                        </Badge>
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => deleteReminderMutation.mutate(rem._id)}
+                          className="text-danger hover:bg-danger/10 h-7 px-2"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </Card>
+      )}
 
-      {/* Record Expense Modal */}
+      {/* Add Expense Dialog */}
       <Dialog open={isRecordModalOpen} onOpenChange={setIsRecordModalOpen}>
-        <DialogContent className="max-w-md bg-white rounded-xl">
+        <DialogContent className="sm:max-w-[550px]">
           <DialogHeader>
-            <DialogTitle className="text-slate-900">Record Clinic Expense</DialogTitle>
-            <DialogDescription className="text-slate-500 text-xs">
-              Disbursements approved here automatically create double-entry journal postings to the corresponding cash/bank and expense ledgers.
+            <DialogTitle>Add Operating Expense</DialogTitle>
+            <DialogDescription>
+              Record clinic disbursements with vendor and payment method details.
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleCreateSubmit} className="space-y-4 py-2">
-            <div>
-              <label className="text-xs font-medium text-slate-700 block mb-1">Expense Title / Description *</label>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-ink">Description / Expense Title *</label>
               <Input
-                required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Clinic electricity bill, Gloves & sanitizers"
-                className="text-xs"
+                placeholder="e.g. Clinic Premises Monthly Rent"
+                required
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-medium text-slate-700 block mb-1">Category *</label>
-                <select
-                  required
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-ink">Expense Category *</label>
+                <Select
                   value={categoryId}
                   onChange={(e) => setCategoryId(e.target.value)}
-                  className="w-full h-9 px-3 rounded-md border border-slate-200 text-xs bg-white text-slate-800 focus:ring-1 focus:ring-[#233876]"
-                >
-                  <option value="">Select Category</option>
-                  {categories.map((c: any) => (
-                    <option key={c._id} value={c._id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-medium text-slate-700 block mb-1">Branch *</label>
-                <select
-                  value={formBranchId}
-                  onChange={(e) => setFormBranchId(e.target.value)}
-                  className="w-full h-9 px-3 rounded-md border border-slate-200 text-xs bg-white text-slate-800 focus:ring-1 focus:ring-[#233876]"
-                >
-                  {branches?.map((b) => (
-                    <option key={b._id} value={b._id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-medium text-slate-700 block mb-1">Net Amount (₹) *</label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  required
-                  value={amountRupees}
-                  onChange={(e) => setAmountRupees(e.target.value ? parseFloat(e.target.value) : '')}
-                  placeholder="0.00"
-                  className="text-xs"
+                  options={categories.map((c: any) => ({ value: c._id, label: c.name }))}
                 />
               </div>
 
-              <div>
-                <label className="text-xs font-medium text-slate-700 block mb-1">GST / Tax Amount (₹)</label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  value={taxRupees}
-                  onChange={(e) => setTaxRupees(e.target.value ? parseFloat(e.target.value) : '')}
-                  placeholder="0.00"
-                  className="text-xs"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-medium text-slate-700 block mb-1">Payment Method</label>
-                <select
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
-                  className="w-full h-9 px-3 rounded-md border border-slate-200 text-xs bg-white text-slate-800 focus:ring-1 focus:ring-[#233876]"
-                >
-                  <option value="bank_transfer">Bank Transfer (NEFT/RTGS)</option>
-                  <option value="cash">Cash in Hand</option>
-                  <option value="upi">UPI / QR</option>
-                  <option value="card">Debit / Credit Card</option>
-                  <option value="cheque">Cheque</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-medium text-slate-700 block mb-1">Expense Date</label>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-ink">Expense Date *</label>
                 <Input
                   type="date"
                   value={expenseDate}
                   onChange={(e) => setExpenseDate(e.target.value)}
-                  className="text-xs"
+                  required
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-medium text-slate-700 block mb-1">Vendor / Payee</label>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-ink">Base Amount (₹) *</label>
                 <Input
-                  value={vendorName}
-                  onChange={(e) => setVendorName(e.target.value)}
-                  placeholder="e.g. State Electricity Board"
-                  className="text-xs"
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  value={amountRupees}
+                  onChange={(e) => setAmountRupees(e.target.value === '' ? '' : Number(e.target.value))}
+                  placeholder="5000"
+                  required
                 />
               </div>
 
-              <div>
-                <label className="text-xs font-medium text-slate-700 block mb-1">Vendor Bill / Invoice #</label>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-ink">GST / Tax Amount (₹)</label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={taxRupees}
+                  onChange={(e) => setTaxRupees(e.target.value === '' ? '' : Number(e.target.value))}
+                  placeholder="0"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-ink">Vendor / Payee Name</label>
+                <Input
+                  value={vendorName}
+                  onChange={(e) => setVendorName(e.target.value)}
+                  placeholder="e.g. Landlord Name / Supplier"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-ink">Vendor Bill #</label>
                 <Input
                   value={vendorInvoiceNumber}
                   onChange={(e) => setVendorInvoiceNumber(e.target.value)}
                   placeholder="e.g. INV-2026-99"
-                  className="text-xs"
                 />
               </div>
             </div>
 
-            <div>
-              <label className="text-xs font-medium text-slate-700 block mb-1">Notes / Remarks</label>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-ink">Payment Method *</label>
+                <Select
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  options={PAYMENT_METHODS.filter((m) => m.value !== 'all')}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-ink">Payment Status *</label>
+                <Select
+                  value={paymentStatus}
+                  onChange={(e) => setPaymentStatus(e.target.value as any)}
+                  options={[
+                    { value: 'paid', label: 'Paid Immediately' },
+                    { value: 'submitted', label: 'Unpaid / Pending Payment' }
+                  ]}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-ink">Notes / Reference</label>
               <Input
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Optional notes..."
-                className="text-xs"
+                placeholder="Optional notes or cheque / transaction ID"
               />
             </div>
 
-            <DialogFooter className="pt-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => setIsRecordModalOpen(false)}>
+            <DialogFooter className="gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setIsRecordModalOpen(false)}>
                 Cancel
               </Button>
               <Button
                 type="submit"
-                size="sm"
-                disabled={createMutation.isPending}
-                className="bg-[#233876] hover:bg-[#1B2C60] text-white"
+                disabled={!title || !amountRupees || createMutation.isPending}
+                className="bg-primary hover:bg-primary-hover text-white"
               >
-                {createMutation.isPending ? 'Saving...' : 'Save & Submit'}
+                {createMutation.isPending ? 'Recording...' : 'Save Expense'}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* Reject Reason Dialog */}
-      <Dialog open={!!rejectingExpenseId} onOpenChange={(open) => !open && setRejectingExpenseId(null)}>
-        <DialogContent className="max-w-sm bg-white rounded-xl">
+      {/* Record Payment Dialog */}
+      <Dialog open={!!payingExpense} onOpenChange={() => setPayingExpense(null)}>
+        <DialogContent className="sm:max-w-[450px]">
           <DialogHeader>
-            <DialogTitle className="text-slate-900">Reject Expense</DialogTitle>
-            <DialogDescription className="text-slate-500 text-xs">
-              State the reason for rejecting this expense claim.
+            <DialogTitle>Record Payment for {payingExpense?.expenseNumber}</DialogTitle>
+            <DialogDescription>
+              Mark this expense as paid and select the payment disbursement method.
             </DialogDescription>
           </DialogHeader>
-          <div className="py-2">
-            <Input
-              required
-              value={rejectReason}
-              onChange={(e) => setRejectReason(e.target.value)}
-              placeholder="e.g. Incorrect tax invoice attached"
-              className="text-xs"
-            />
+
+          <div className="space-y-4 py-2">
+            <div className="p-3 bg-ice-50 rounded-lg text-sm border border-border">
+              <div className="font-semibold text-ink">{payingExpense?.description}</div>
+              <div className="text-xs text-ink-muted mt-0.5">Payee: {payingExpense?.vendorName || 'General'}</div>
+              <div className="text-base font-bold text-primary mt-2">
+                Amount: {payingExpense && formatPaise(payingExpense.totalAmountPaise)}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-ink">Disbursement Method *</label>
+              <Select
+                value={payMethod}
+                onChange={(e) => setPayMethod(e.target.value)}
+                options={PAYMENT_METHODS.filter((m) => m.value !== 'all')}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-ink">Payment Reference / UTR #</label>
+              <Input
+                value={payRef}
+                onChange={(e) => setPayRef(e.target.value)}
+                placeholder="e.g. UTR12345678 or Cheque 9988"
+              />
+            </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => setRejectingExpenseId(null)}>
+
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setPayingExpense(null)}>
               Cancel
             </Button>
             <Button
-              size="sm"
-              disabled={!rejectReason.trim() || rejectMutation.isPending}
-              onClick={() => {
-                if (rejectingExpenseId) {
-                  rejectMutation.mutate({ id: rejectingExpenseId, reason: rejectReason.trim() });
-                }
-              }}
-              className="bg-rose-600 hover:bg-rose-700 text-white"
+              onClick={() =>
+                payMutation.mutate({
+                  id: payingExpense._id,
+                  payload: { paymentMethod: payMethod, paymentReference: payRef }
+                })
+              }
+              disabled={payMutation.isPending}
+              className="bg-success hover:bg-success/90 text-white"
             >
-              Confirm Rejection
+              Confirm Payment
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Cancel Expense Dialog */}
+      <Dialog open={!!cancellingExpense} onOpenChange={() => setCancellingExpense(null)}>
+        <DialogContent className="sm:max-w-[450px]">
+          <DialogHeader>
+            <DialogTitle>Cancel Expense {cancellingExpense?.expenseNumber}</DialogTitle>
+            <DialogDescription>
+              Provide a valid reason for cancelling this expense record.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-ink">Cancellation Reason *</label>
+              <Input
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="e.g. Duplicate bill, incorrect payee, or cancelled purchase"
+                required
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setCancellingExpense(null)}>
+              Back
+            </Button>
+            <Button
+              onClick={() =>
+                cancelMutation.mutate({
+                  id: cancellingExpense._id,
+                  reason: cancelReason.trim() || 'Cancelled by user'
+                })
+              }
+              disabled={!cancelReason.trim() || cancelMutation.isPending}
+              className="bg-danger hover:bg-danger/90 text-white"
+            >
+              Cancel Expense
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add / Edit Category Dialog */}
+      <Dialog open={isCategoryModalOpen} onOpenChange={setIsCategoryModalOpen}>
+        <DialogContent className="sm:max-w-[450px]">
+          <DialogHeader>
+            <DialogTitle>{editingCategory ? 'Edit Category' : 'New Expense Category'}</DialogTitle>
+            <DialogDescription>
+              Create configurable disbursement heads for reporting.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2">
+            {!editingCategory && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-ink">Category Code *</label>
+                <Input
+                  value={catCode}
+                  onChange={(e) => setCatCode(e.target.value.toUpperCase())}
+                  placeholder="e.g. LAB_EXPENSE"
+                />
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-ink">Category Name *</label>
+              <Input
+                value={catName}
+                onChange={(e) => setCatName(e.target.value)}
+                placeholder="e.g. Diagnostic Lab Charges"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-ink">Monthly Budget Cap (₹)</label>
+              <Input
+                type="number"
+                min="0"
+                value={catBudget}
+                onChange={(e) => setCatBudget(e.target.value === '' ? '' : Number(e.target.value))}
+                placeholder="e.g. 50000"
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setIsCategoryModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => saveCategoryMutation.mutate()}
+              disabled={(!editingCategory && !catCode) || !catName || saveCategoryMutation.isPending}
+              className="bg-primary hover:bg-primary-hover text-white"
+            >
+              Save Category
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Reminder Dialog */}
+      <Dialog open={isReminderModalOpen} onOpenChange={setIsReminderModalOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>Setup Recurring Expense Reminder</DialogTitle>
+            <DialogDescription>
+              Receive in-app alerts when routine overhead expenses fall due.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-ink">Reminder Title *</label>
+              <Input
+                value={remTitle}
+                onChange={(e) => setRemTitle(e.target.value)}
+                placeholder="e.g. Clinic Monthly Rent"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-ink">Category *</label>
+                <Select
+                  value={remCatId}
+                  onChange={(e) => setRemCatId(e.target.value)}
+                  options={categories.map((c: any) => ({ value: c._id, label: c.name }))}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-ink">Expected Amount (₹) *</label>
+                <Input
+                  type="number"
+                  min="1"
+                  value={remAmount}
+                  onChange={(e) => setRemAmount(e.target.value === '' ? '' : Number(e.target.value))}
+                  placeholder="30000"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-ink">Frequency *</label>
+                <Select
+                  value={remFrequency}
+                  onChange={(e) => setRemFrequency(e.target.value as any)}
+                  options={[
+                    { value: 'monthly', label: 'Monthly' },
+                    { value: 'quarterly', label: 'Quarterly' },
+                    { value: 'yearly', label: 'Yearly' },
+                    { value: 'weekly', label: 'Weekly' }
+                  ]}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-ink">Due Day of Month (1–31) *</label>
+                <Input
+                  type="number"
+                  min="1"
+                  max="31"
+                  value={remDueDay}
+                  onChange={(e) => setRemDueDay(Number(e.target.value) || 1)}
+                  placeholder="1"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-ink">Notes</label>
+              <Input
+                value={remNotes}
+                onChange={(e) => setRemNotes(e.target.value)}
+                placeholder="e.g. Pay by RTGS before 5th of each month"
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setIsReminderModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => saveReminderMutation.mutate()}
+              disabled={!remTitle || !remAmount || saveReminderMutation.isPending}
+              className="bg-primary hover:bg-primary-hover text-white"
+            >
+              Save Reminder
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -109,6 +109,18 @@ export const getFinancialReportController = asyncHandler(async (req: Request, re
   sendSuccess(res, report);
 });
 
+export const getGstReportController = asyncHandler(async (req: Request, res: Response) => {
+  const fromDate = req.query.fromDate ? new Date(req.query.fromDate as string) : undefined;
+  const toDate = req.query.toDate ? new Date(req.query.toDate as string) : undefined;
+  const report = await reportsService.getGstReport(
+    req.tenantId!,
+    req.query.branchId as string | undefined,
+    fromDate,
+    toDate
+  );
+  sendSuccess(res, report);
+});
+
 export const listReportsController = asyncHandler(async (req: Request, res: Response) => {
   const pagination = parsePagination(req.query as Record<string, unknown>);
   const result = await reportsService.list(req.tenantId!, req.branchId!, pagination);

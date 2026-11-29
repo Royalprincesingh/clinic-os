@@ -1250,7 +1250,11 @@ export interface CashSessionRecord {
   cashierNameSnapshot: string;
   counterName: string;
   openedAt: string;
+  closedAt?: string;
   openingCashBalancePaise: number;
+  cashReceiptPaise?: number;
+  cashExpensePaise?: number;
+  cashRefundPaise?: number;
   expectedClosingCashPaise: number;
   actualClosingCashPaise?: number;
   discrepancyPaise?: number;
@@ -1796,6 +1800,48 @@ export const billingApi = {
     return request<any>('/expenses/categories', { method: 'POST', body: JSON.stringify(payload) });
   },
 
+  updateExpenseCategory(id: string, payload: any): Promise<any> {
+    return request<any>(`/expenses/categories/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+  },
+
+  recordExpensePayment(id: string, payload: { paymentMethod: string; paymentReference?: string; notes?: string }): Promise<any> {
+    return request<any>(`/expenses/${id}/pay`, { method: 'PATCH', body: JSON.stringify(payload) });
+  },
+
+  cancelExpense(id: string, reason: string): Promise<any> {
+    return request<any>(`/expenses/${id}/cancel`, { method: 'PATCH', body: JSON.stringify({ reason }) });
+  },
+
+  listRecurringReminders(params: { branchId?: string } = {}): Promise<any[]> {
+    const query = new URLSearchParams();
+    if (params.branchId) query.set('branchId', params.branchId);
+    return request<any[]>(`/expenses/recurring?${query.toString()}`);
+  },
+
+  createRecurringReminder(payload: any): Promise<any> {
+    return request<any>('/expenses/recurring', { method: 'POST', body: JSON.stringify(payload) });
+  },
+
+  updateRecurringReminder(id: string, payload: any): Promise<any> {
+    return request<any>(`/expenses/recurring/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+  },
+
+  deleteRecurringReminder(id: string): Promise<any> {
+    return request<any>(`/expenses/recurring/${id}`, { method: 'DELETE' });
+  },
+
+  getDueRecurringReminders(): Promise<any[]> {
+    return request<any[]>('/expenses/recurring/due');
+  },
+
+  getNotifications(): Promise<any[]> {
+    return request<{ success: boolean; data: any[] }>('/notifications').then((res) => res.data || []);
+  },
+
+  markNotificationRead(id: string): Promise<any> {
+    return request<any>(`/notifications/${id}/read`, { method: 'PATCH' });
+  },
+
   getExpenseStats(params: { branchId?: string; fromDate?: string; toDate?: string } = {}): Promise<any> {
     const query = new URLSearchParams();
     if (params.branchId) query.set('branchId', params.branchId);
@@ -1873,6 +1919,25 @@ export const billingApi = {
     if (params.fromDate) query.set('fromDate', params.fromDate);
     if (params.toDate) query.set('toDate', params.toDate);
     return request<any>(`/reports/financial?${query.toString()}`);
+  },
+
+  getGstReport(params: { branchId?: string; fromDate?: string; toDate?: string } = {}): Promise<any> {
+    const query = new URLSearchParams();
+    if (params.branchId) query.set('branchId', params.branchId);
+    if (params.fromDate) query.set('fromDate', params.fromDate);
+    if (params.toDate) query.set('toDate', params.toDate);
+    return request<any>(`/reports/gst?${query.toString()}`);
+  },
+
+  getAuditLogs(params: { page?: number; limit?: number; module?: string } = {}): Promise<{ data: any[]; meta: PaginationMeta }> {
+    const query = new URLSearchParams();
+    if (params.page) query.set('page', String(params.page));
+    if (params.limit) query.set('limit', String(params.limit));
+    if (params.module) query.set('module', params.module);
+    return request<any>(`/audit-logs?${query.toString()}`).then((res) => ({
+      data: res.data || res.items || res,
+      meta: res.meta || { page: 1, limit: 50, total: 0, totalPages: 1, hasNextPage: false, hasPrevPage: false }
+    }));
   }
 };
 

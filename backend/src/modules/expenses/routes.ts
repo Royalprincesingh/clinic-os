@@ -11,7 +11,15 @@ import {
   rejectExpenseController,
   listCategoriesController,
   createCategoryController,
-  getExpenseStatsController
+  updateCategoryController,
+  getExpenseStatsController,
+  recordExpensePaymentController,
+  cancelExpenseController,
+  listRecurringRemindersController,
+  createRecurringReminderController,
+  updateRecurringReminderController,
+  deleteRecurringReminderController,
+  getDueRecurringRemindersController
 } from './controller.js';
 import {
   createExpenseSchema,
@@ -34,6 +42,38 @@ router.post(
   authorize([PERMISSIONS.EXPENSES_MANAGE, PERMISSIONS.FINANCE_MANAGE]),
   validate({ body: createExpenseCategorySchema }),
   createCategoryController
+);
+router.patch(
+  '/categories/:id',
+  authorize([PERMISSIONS.EXPENSES_MANAGE, PERMISSIONS.FINANCE_MANAGE]),
+  updateCategoryController
+);
+
+// Recurring expense reminders
+router.get(
+  '/recurring/due',
+  authorize([PERMISSIONS.EXPENSES_READ, PERMISSIONS.FINANCE_READ, PERMISSIONS.DASHBOARD_VIEW]),
+  getDueRecurringRemindersController
+);
+router.get(
+  '/recurring',
+  authorize([PERMISSIONS.EXPENSES_READ, PERMISSIONS.FINANCE_READ]),
+  listRecurringRemindersController
+);
+router.post(
+  '/recurring',
+  authorize([PERMISSIONS.EXPENSES_MANAGE, PERMISSIONS.FINANCE_MANAGE]),
+  createRecurringReminderController
+);
+router.patch(
+  '/recurring/:id',
+  authorize([PERMISSIONS.EXPENSES_MANAGE, PERMISSIONS.FINANCE_MANAGE]),
+  updateRecurringReminderController
+);
+router.delete(
+  '/recurring/:id',
+  authorize([PERMISSIONS.EXPENSES_MANAGE, PERMISSIONS.FINANCE_MANAGE]),
+  deleteRecurringReminderController
 );
 
 // Summary stats
@@ -70,6 +110,16 @@ router.patch(
   '/:id/approve',
   authorize([PERMISSIONS.EXPENSES_MANAGE, PERMISSIONS.FINANCE_MANAGE]),
   approveExpenseController
+);
+router.patch(
+  '/:id/pay',
+  authorize([PERMISSIONS.EXPENSES_MANAGE, PERMISSIONS.FINANCE_MANAGE]),
+  recordExpensePaymentController
+);
+router.patch(
+  '/:id/cancel',
+  authorize([PERMISSIONS.EXPENSES_MANAGE, PERMISSIONS.FINANCE_MANAGE]),
+  cancelExpenseController
 );
 router.patch(
   '/:id/reject',
