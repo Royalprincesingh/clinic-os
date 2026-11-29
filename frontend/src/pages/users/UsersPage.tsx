@@ -31,14 +31,10 @@ import {
 
 const ROLE_OPTIONS = [
   { value: 'all', label: 'All Roles' },
-  { value: 'clinic_owner', label: 'Clinic Owner' },
-  { value: 'branch_admin', label: 'Branch Administrator' },
-  { value: 'doctor', label: 'Doctor / Physician' },
+  { value: 'clinic_owner', label: 'Admin / Clinic Owner' },
   { value: 'receptionist', label: 'Receptionist / Billing Staff' },
   { value: 'pharmacist', label: 'Pharmacist' },
-  { value: 'accountant', label: 'Accountant' },
-  { value: 'nurse', label: 'Nurse' },
-  { value: 'staff', label: 'General Staff' }
+  { value: 'accountant', label: 'Accountant' }
 ];
 
 export default function UsersPage() {
