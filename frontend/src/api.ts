@@ -1938,6 +1938,14 @@ export const billingApi = {
       data: res.data || res.items || res,
       meta: res.meta || { page: 1, limit: 50, total: 0, totalPages: 1, hasNextPage: false, hasPrevPage: false }
     }));
+  },
+
+  getSettings(): Promise<any> {
+    return request<any>('/settings').then((res) => res.data || res);
+  },
+
+  updateSettings(payload: any): Promise<any> {
+    return request<any>('/settings', { method: 'PATCH', body: JSON.stringify(payload) });
   }
 };
 

@@ -13,7 +13,8 @@ import {
   Phone,
   Receipt,
   Search,
-  User
+  User,
+  MessageSquare
 } from 'lucide-react';
 import { api } from '@/api';
 import { formatPaise, rupeesToPaise, formatDate } from '@/utils/formatters';
@@ -24,6 +25,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { WhatsAppShareModal, type WhatsAppShareData } from '@/components/common/WhatsAppShareModal';
 
 export default function PendingDuesPage() {
   const queryClient = useQueryClient();
@@ -40,6 +42,7 @@ export default function PendingDuesPage() {
   const [paymentMethod, setPaymentMethod] = React.useState('cash');
   const [transactionRef, setTransactionRef] = React.useState('');
   const [notes, setNotes] = React.useState('');
+  const [whatsAppData, setWhatsAppData] = React.useState<WhatsAppShareData | null>(null);
 
   const effectiveBranchId = selectedBranchId === 'all' ? undefined : selectedBranchId;
 
@@ -287,7 +290,26 @@ export default function PendingDuesPage() {
                     <td className="px-5 py-3.5 text-right font-bold text-amber-700">
                       {formatPaise(patient.totalOutstandingPaise || 0)}
                     </td>
-                    <td className="px-5 py-3.5 text-right">
+                    <td className="px-5 py-3.5 text-right space-x-1 whitespace-nowrap">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          setWhatsAppData({
+                            patientName: patient.patientName,
+                            patientMobile: patient.patientMobile,
+                            invoiceNumber: patient.oldestInvoiceNumber || 'DUES',
+                            totalAmountPaise: patient.totalBilledPaise,
+                            paidAmountPaise: patient.totalPaidPaise,
+                            dueAmountPaise: patient.totalOutstandingPaise,
+                            type: 'due_reminder'
+                          })
+                        }
+                        className="h-7 px-2 text-xs text-[#25D366] hover:bg-[#25D366]/10"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5 mr-1" />
+                        WhatsApp
+                      </Button>
                       <Button
                         size="sm"
                         onClick={() => {
@@ -393,6 +415,13 @@ export default function PendingDuesPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* WhatsApp Due Reminder Modal */}
+      <WhatsAppShareModal
+        isOpen={!!whatsAppData}
+        onClose={() => setWhatsAppData(null)}
+        data={whatsAppData}
+      />
     </div>
   );
 }
