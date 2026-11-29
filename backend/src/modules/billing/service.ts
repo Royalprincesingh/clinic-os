@@ -36,13 +36,13 @@ export class BillingService {
         separator: '-',
         paddingLength: options?.padding ?? 5,
         resetPolicy: 'financial_year',
-        currentValue: 0,
+        currentValue: 1,
         lastResetKey: '',
         isActive: true,
         createdBy: new Types.ObjectId(),
         updatedBy: new Types.ObjectId()
       });
-      const fy = options?.financialYear ?? dayjs().month() >= 3 ? `${dayjs().year()}-${String(dayjs().year() + 1).slice(-2)}` : `${dayjs().year() - 1}-${String(dayjs().year()).slice(-2)}`;
+      const fy = options?.financialYear ?? (dayjs().month() >= 3 ? `${dayjs().year()}-${String(dayjs().year() + 1).slice(-2)}` : `${dayjs().year() - 1}-${String(dayjs().year()).slice(-2)}`);
       return utilGenerateInvoiceNumber(1, { prefix: newSeq.prefix, financialYear: fy, padding: newSeq.paddingLength });
     }
     const updated = await InvoiceSequenceModel.findOneAndUpdate(
@@ -50,7 +50,7 @@ export class BillingService {
       { $inc: { currentValue: 1 } },
       { new: true }
     );
-    const fy = options?.financialYear ?? dayjs().month() >= 3 ? `${dayjs().year()}-${String(dayjs().year() + 1).slice(-2)}` : `${dayjs().year() - 1}-${String(dayjs().year()).slice(-2)}`;
+    const fy = options?.financialYear ?? (dayjs().month() >= 3 ? `${dayjs().year()}-${String(dayjs().year() + 1).slice(-2)}` : `${dayjs().year() - 1}-${String(dayjs().year()).slice(-2)}`);
     return utilGenerateInvoiceNumber(updated!.currentValue, { prefix: seq.prefix, financialYear: fy, padding: seq.paddingLength });
   }
 
@@ -96,6 +96,15 @@ export class BillingService {
         serviceId: item.serviceId ? new Types.ObjectId(item.serviceId) : undefined,
         doctorId: item.doctorId ? new Types.ObjectId(item.doctorId) : undefined,
         description: item.description,
+        quantity: item.quantity,
+        unitPricePaise: item.unitPricePaise,
+        discountType: item.discountType ?? 'none',
+        discountValue: item.discountValue ?? 0,
+        taxRateBps: item.taxRateBps ?? 0,
+        cgstRateBps: item.cgstRateBps ?? 0,
+        sgstRateBps: item.sgstRateBps ?? 0,
+        igstRateBps: item.igstRateBps ?? 0,
+        isTaxInclusive: item.isTaxInclusive ?? false,
         hsnSacCode: item.hsnSacCode,
         itemType: item.itemType
       });
@@ -148,7 +157,9 @@ export class BillingService {
       roundOffPaise: input.roundOffPaise
     });
 
+    const invoiceId = new Types.ObjectId();
     const invoice = await InvoiceModel.create({
+      _id: invoiceId,
       ...tenantRefs(clinicId, branchId),
       invoiceNumber,
       financialYear,
@@ -169,6 +180,8 @@ export class BillingService {
       currency: input.currency || 'INR',
       lineItems: calculation.lineItems.map((li: any, idx: number) => ({
         ...li,
+        ...tenantRefs(clinicId, branchId),
+        invoiceId,
         lineNumber: idx + 1,
         patientId: new Types.ObjectId(input.patientId)
       })),
