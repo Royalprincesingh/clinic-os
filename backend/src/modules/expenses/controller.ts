@@ -12,7 +12,7 @@ import type {
 export const listExpensesController = asyncHandler(async (req: Request, res: Response) => {
   const pagination = parsePagination(req.query as Record<string, unknown>);
   const filters = {
-    branchId: req.query.branchId as string | undefined,
+    branchId: req.branchId,
     categoryId: req.query.categoryId as string | undefined,
     status: req.query.status as string | undefined,
     paymentMethod: req.query.paymentMethod as string | undefined,
@@ -60,7 +60,7 @@ export const approveExpenseController = asyncHandler(async (req: Request, res: R
     req.params.id!,
     req.actor!.userId
   );
-  sendSuccess(res, expense, 'Expense approved and posted to double-entry general ledger.');
+  sendSuccess(res, expense, 'Expense approved. Payment must be recorded separately.');
 });
 
 export const rejectExpenseController = asyncHandler(async (req: Request, res: Response) => {
@@ -93,7 +93,7 @@ export const getExpenseStatsController = asyncHandler(async (req: Request, res: 
   const toDate = req.query.toDate ? new Date(req.query.toDate as string) : undefined;
   const stats = await expensesService.getExpenseStats(
     req.tenantId!,
-    req.query.branchId as string | undefined,
+    req.branchId,
     fromDate,
     toDate
   );
