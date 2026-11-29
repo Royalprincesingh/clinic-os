@@ -600,38 +600,29 @@ export class PaymentsService {
     transactionReference?: string;
     notes?: string;
   }, actorId?: string) {
-    const cashSession = await CashSessionModel.findOne({ _id: input.cashSessionId, clinicId, branchId, archivedAt: null });
-    if (!cashSession) throw new NotFoundError('Cash session');
-    if (cashSession.status !== 'open') throw new BadRequestError('The cash counter is closed');
-
-    const runningBalance = cashSession.expectedClosingCashPaise + input.amountPaise;
-
-    const movement = await CashMovementModel.create({
-      clinicId: new Types.ObjectId(clinicId),
-      branchId: new Types.ObjectId(branchId),
-      cashSessionId: new Types.ObjectId(input.cashSessionId),
-      movementNumber: `CMV-${Date.now()}`,
-      movementType: input.movementType,
-      amountPaise: input.amountPaise,
-      paymentMethod: input.paymentMethod as any,
-      referenceType: input.referenceType,
-      referenceId: new Types.ObjectId(input.referenceId),
-      referenceNumber: input.referenceNumber,
-      transactionReference: input.transactionReference,
-      recordedBy: new Types.ObjectId(actorId || 'system'),
-      recordedByNameSnapshot: 'Cashier',
-      recordedAt: new Date(),
-      runningBalancePaise: runningBalance,
-      notes: input.notes,
-      createdBy: actorId ? new Types.ObjectId(actorId) : undefined
-    });
-
-    const fieldName = `cash${input.movementType.charAt(0).toUpperCase() + input.movementType.slice(1)}Paise`;
-    (cashSession as any)[fieldName] = ((cashSession as any)[fieldName] || 0) + input.amountPaise;
-    cashSession.expectedClosingCashPaise = runningBalance;
-    await cashSession.save();
-
-    return movement;
+    if(!Number.isSafeInteger(input.amountPaise)||input.amountPaise<=0||input.paymentMethod!=='cash')throw new BadRequestError('Cash movements require a positive cash amount in paise');
+    const fields={receipt:'cashReceivedPaise',refund:'cashRefundedPaise',expense:'cashExpensesPaise',deposit:'cashDepositsPaise',withdrawal:'cashWithdrawalsPaise',transfer_in:'cashTransfersInPaise',transfer_out:'cashTransfersOutPaise'} as const;
+    const field=fields[input.movementType];
+    if(!field)throw new BadRequestError('Invalid cash movement');
+    if(!actorId||!Types.ObjectId.isValid(actorId)||!Types.ObjectId.isValid(input.referenceId))throw new BadRequestError('Invalid cash movement reference');
+    const direction=['receipt','deposit','transfer_in'].includes(input.movementType)?1:-1;
+    const session=await mongoose.startSession();
+    try{
+      let result:any;
+      await session.withTransaction(async()=>{
+        const cash=await CashSessionModel.findOne({_id:input.cashSessionId,clinicId,branchId,status:'open',cashierId:actorId}).session(session);
+        if(!cash)throw new BadRequestError('Open cash session required');
+        if(await CashMovementModel.exists({clinicId,cashSessionId:cash._id,referenceId:input.referenceId,movementType:input.movementType}).session(session))throw new BadRequestError('Cash movement already recorded');
+        const balance=cash.expectedClosingCashPaise+direction*input.amountPaise;
+        if(balance<0)throw new BadRequestError('Cash movement exceeds drawer balance');
+        const rows=await CashMovementModel.create([{clinicId,branchId,cashSessionId:cash._id,movementNumber:'CMV-'+new Types.ObjectId().toHexString(),movementType:input.movementType,amountPaise:input.amountPaise,paymentMethod:'cash',referenceType:input.referenceType,referenceId:input.referenceId,referenceNumber:input.referenceNumber,transactionReference:input.transactionReference,recordedBy:actorId,recordedByNameSnapshot:'Cashier',recordedAt:new Date(),runningBalancePaise:balance,notes:input.notes}],{session});
+        (cash as any)[field]+=input.amountPaise;
+        cash.expectedClosingCashPaise=balance;
+        await cash.save({session});
+        result=rows[0];
+      });
+      return result;
+    }finally{await session.endSession();}
   }
 
   async closeCashSession(clinicId: string, branchId: string, cashSessionId: string, actualClosingCashPaise: number, actorId?: string) {
@@ -639,6 +630,7 @@ export class PaymentsService {
     if (!cashSession) throw new NotFoundError('Cash session');
     if (cashSession.status !== 'open') throw new BadRequestError('The cash counter is already closed');
 
+    if(!Number.isSafeInteger(actualClosingCashPaise)||actualClosingCashPaise<0)throw new BadRequestError('Invalid counted cash amount');
     const discrepancy = actualClosingCashPaise - cashSession.expectedClosingCashPaise;
 
     cashSession.actualClosingCashPaise = actualClosingCashPaise;
@@ -680,8 +672,13 @@ export class PaymentsService {
     const cashSession = await CashSessionModel.findOne({ _id: input.cashSessionId, clinicId, branchId, archivedAt: null });
     if (!cashSession) throw new NotFoundError('Cash session');
 
+    if(cashSession.status!=='closed')throw new BadRequestError('Close cash session before reconciliation');
+    if(await CashClosingModel.exists({clinicId,branchId,cashSessionId:cashSession._id}))throw new BadRequestError('Cash closing already recorded');
+    if(!Number.isSafeInteger(input.actualDrawerPaise)||input.actualDrawerPaise<0||!Array.isArray(input.denominations)||input.denominations.some(d=>!Number.isSafeInteger(d.count)||d.count<0||!Number.isSafeInteger(d.denominationPaise)||d.denominationPaise<=0))throw new BadRequestError('Invalid cash denomination count');
     const totalDenomination = input.denominations.reduce((sum, d) => sum + (d.denominationPaise * d.count), 0);
+    if(input.denominations.length&&totalDenomination!==input.actualDrawerPaise)throw new BadRequestError('Denomination total must match counted cash');
     const discrepancy = input.actualDrawerPaise - cashSession.expectedClosingCashPaise;
+    if(discrepancy!==0&&!input.notes?.trim())throw new BadRequestError('Cash discrepancy reason is required');
 
     const closing = await CashClosingModel.create({
       clinicId: new Types.ObjectId(clinicId),
