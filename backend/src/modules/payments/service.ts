@@ -218,7 +218,7 @@ export class PaymentsService {
     const session = await mongoose.startSession();
     session.startTransaction();
     try {
-      const advanceNumber = await generateInvoiceNumber(clinicId, branchId, { prefix: 'ADV' });
+      const advanceNumber = 'ADV-'+new Types.ObjectId().toHexString().toUpperCase();
 
       const advance = await PatientAdvanceModel.create([{
         clinicId: new Types.ObjectId(clinicId),
@@ -338,10 +338,10 @@ export class PaymentsService {
     }
   }
 
-  async getAdvanceBalance(clinicId: string, patientId: string) {
+  async getAdvanceBalance(clinicId: string, patientId: string, branchId?:string) {
     const advances = await PatientAdvanceModel.find({
-      clinicId, patientId, archivedAt: null,
-      $or: [{ status: 'active' }, { status: 'partially_applied' }]
+      clinicId, patientId, ...(branchId?{branchId}:{}), archivedAt: null, status:{$in:['active','partially_applied']}, balancePaise:{$gt:0},
+      $or: [{expiresAt:null},{expiresAt:{$gt:new Date()}}]
     }).lean();
     const totalBalance = advances.reduce((sum: number, a: any) => sum + a.balancePaise, 0);
     return { totalBalancePaise: totalBalance, advances };
