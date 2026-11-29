@@ -1,0 +1,692 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --color-primary: #233876;
+    --color-primary-hover: #1b2c60;
+    --color-secondary: #5278dc;
+    --color-accent: #e6edfc;
+    --color-bg: #f5f7fc;
+    --color-surface: #ffffff;
+    --color-ink: #172554;
+    --color-muted: #64748b;
+    --color-border: #dfe5f0;
+    --color-success: #15803d;
+    --color-warning: #b45309;
+    --color-danger: #dc2626;
+    --radius-clinic: 12px;
+    --radius-control: 10px;
+  }
+
+  * {
+    box-sizing: border-box;
+    border-color: var(--color-border);
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    margin: 0;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    color: var(--color-ink);
+    background-color: var(--color-bg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+}
+
+.auth-page{min-height:100vh;background:#f5f7fc;display:grid;grid-template-columns:.85fr 1.15fr;padding:26px}.auth-brand{background:#233876;border-radius:18px;color:white;padding:48px;display:flex;align-items:flex-start;gap:14px}.auth-logo{width:44px;height:44px;border-radius:12px;background:white;color:#233876;display:grid;place-items:center}.auth-brand b{font:700 20px 'Plus Jakarta Sans';display:block}.auth-brand span{display:block;font-size:11px;opacity:.72}.auth-card{width:min(440px,calc(100% - 40px));margin:auto;background:white;border:1px solid #dfe5f0;border-radius:16px;padding:38px;box-shadow:0 18px 50px #17255414}.auth-kicker{color:#5278dc;font-size:10px;font-weight:700;text-transform:uppercase}.auth-card h1{font-size:27px;margin:10px 0}.auth-card header p{color:#64748b;font-size:12px}.auth-field{display:block;margin:17px 0}.auth-field>span{font-size:11px;font-weight:600}.auth-field>div{height:44px;border:1px solid #dfe5f0;border-radius:9px;display:flex;align-items:center;padding:0 12px;color:#94a3b8}.auth-field input{flex:1;border:0;outline:0;padding:0 10px}.auth-field button{border:0;background:none}.primary{border:0;background:#233876;color:white;border-radius:9px;padding:0 14px;height:40px;display:inline-flex;align-items:center;gap:8px}.auth-submit{width:100%;justify-content:center}.form-error{background:#fef2f2;color:#b91c1c;padding:10px;border-radius:9px}.spin{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.patient-toolbar{display:flex;justify-content:space-between;margin-bottom:14px}.record-search{background:white;border:1px solid #dfe5f0;border-radius:9px;padding:0 12px;display:flex;align-items:center}.record-search input{border:0;outline:0;padding:10px}.panel{background:white;border:1px solid #dfe5f0;border-radius:12px}.panel-head{padding:18px;border-bottom:1px solid #dfe5f0}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:12px;border-bottom:1px solid #edf0f6}.state{min-height:250px;display:flex;align-items:center;justify-content:center;gap:9px}@media(max-width:760px){.auth-page{display:block;padding:0;background:white}.auth-brand{border-radius:0;min-height:120px;padding:22px}.auth-card{width:100%;border:0;box-shadow:none}}
+
+@layer utilities {
+  .clinic-card {
+    @apply rounded-[12px] border border-border bg-white shadow-panel;
+  }
+
+  .clinic-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+  }
+
+  .clinic-scrollbar::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .clinic-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .clinic-scrollbar::-webkit-scrollbar-thumb {
+    background-color: #cbd5e1;
+    border-radius: 9999px;
+  }
+
+  .clinic-scrollbar::-webkit-scrollbar-thumb:hover {
+    background-color: #94a3b8;
+  }
+}
+
+/* Print styles for Prescriptions, Invoices, and OPD Token Slips */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  aside,
+  header,
+  .no-print,
+  [data-no-print='true'] {
+    display: none !important;
+  }
+
+  main {
+    margin-left: 0 !important;
+    padding: 0 !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-surface {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+.modal-layer{position:fixed;inset:0;background:#0f172a70;display:grid;place-items:center;z-index:50}.patient-modal{width:min(520px,95%);background:white;border-radius:14px;overflow:hidden}.patient-modal>header{display:flex;justify-content:space-between;padding:18px;border-bottom:1px solid #dfe5f0}.patient-modal header button{border:0;background:none}.patient-modal form{padding:18px;display:grid;grid-template-columns:1fr 1fr;gap:14px}.patient-modal label span{font-size:11px;font-weight:600;display:block;margin-bottom:6px}.patient-modal input,.patient-modal select{width:100%;height:40px;border:1px solid #dfe5f0;border-radius:8px;padding:0 10px}.patient-modal footer{grid-column:1/-1;display:flex;justify-content:flex-end;gap:9px}.patient-modal footer>button:not(.primary){border:1px solid #dfe5f0;background:white;border-radius:9px;padding:0 14px}
+
+/* ----------------------------------------------------
+   CLINIC OS PHASE 2: A5 TOKEN SLIP & WAITING ROOM TV
+   ---------------------------------------------------- */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 16px;
+}
+
+.modal-card {
+  background: #ffffff;
+  border-radius: 14px;
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: 0 20px 45px rgba(23, 37, 84, 0.2);
+  border: 1px solid #dfe5f0;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid #dfe5f0;
+}
+
+.modal-header h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #172554;
+}
+
+.modal-header p {
+  margin: 2px 0 0 0;
+  font-size: 11px;
+  color: #64748b;
+}
+
+.icon-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: #64748b;
+  padding: 6px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon-btn:hover {
+  background: #f1f5f9;
+  color: #172554;
+}
+
+/* A5 Token Slip Styles (Exact 148 x 210 mm) */
+.a5-slip-wrapper {
+  padding: 16px;
+  display: flex;
+  justify-content: center;
+  background: #f8fafc;
+}
+
+.a5-token-slip {
+  width: 100%;
+  max-width: 440px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 22px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+  color: #1e293b;
+  font-family: 'Inter', sans-serif;
+}
+
+.slip-clinic-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.slip-logo-badge {
+  width: 44px;
+  height: 44px;
+  background: #233876;
+  color: #ffffff;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.slip-clinic-header h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: #233876;
+  letter-spacing: -0.01em;
+}
+
+.slip-clinic-header p {
+  margin: 2px 0 0 0;
+  font-size: 10px;
+  color: #64748b;
+  line-height: 1.3;
+}
+
+.slip-divider {
+  height: 1px;
+  background: #e2e8f0;
+  margin: 14px 0;
+}
+
+.slip-token-banner {
+  text-align: center;
+  background: #f5f7fc;
+  border: 2px dashed #5278dc;
+  border-radius: 10px;
+  padding: 14px 10px;
+  margin-bottom: 14px;
+}
+
+.slip-token-banner span {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #5278dc;
+}
+
+.slip-huge-token {
+  display: block;
+  font-family: ui-monospace, monospace;
+  font-size: 38px;
+  font-weight: 900;
+  color: #233876;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  margin: 4px 0;
+}
+
+.slip-token-banner small {
+  display: block;
+  font-size: 10px;
+  color: #475569;
+}
+
+.slip-details-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.slip-detail-item {
+  background: #f8fafc;
+  border: 1px solid #edf2f7;
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.slip-detail-item label {
+  display: block;
+  font-size: 9px;
+  font-weight: 700;
+  color: #64748b;
+  letter-spacing: 0.04em;
+  margin-bottom: 2px;
+}
+
+.slip-detail-item b {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.slip-detail-item span {
+  font-size: 11px;
+  color: #334155;
+}
+
+.slip-instructions-box {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 10px;
+  color: #1e3a8a;
+  line-height: 1.4;
+  margin-bottom: 14px;
+}
+
+.slip-instructions-box ol {
+  margin: 4px 0 0 16px;
+  padding: 0;
+}
+
+.slip-footer-stamp {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 9px;
+  color: #94a3b8;
+  border-top: 1px dashed #e2e8f0;
+  padding-top: 10px;
+}
+
+.slip-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 20px;
+  border-top: 1px solid #dfe5f0;
+  background: #ffffff;
+}
+
+/* Print Overrides for A5 Financial Bills, Vouchers & Slips (148 × 210 mm) */
+@media print {
+  @page {
+    size: 148mm 210mm;
+    margin: 8mm;
+  }
+
+  /* Hide non-printable navigation and action controls */
+  aside,
+  header,
+  nav,
+  button,
+  .no-print,
+  [data-no-print='true'] {
+    display: none !important;
+  }
+
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* When an isolated slip is explicitly printed */
+  body:has(#a5-token-slip) * {
+    visibility: hidden;
+  }
+
+  body:has(#a5-token-slip) #a5-token-slip,
+  body:has(#a5-token-slip) #a5-token-slip * {
+    visibility: visible;
+  }
+
+  body:has(#a5-token-slip) #a5-token-slip {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100% !important;
+    max-width: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  /* Standard A5 portrait container (148 × 210 mm) */
+  .a5-portrait,
+  .a5-bill,
+  .a5-voucher {
+    width: 132mm !important;
+    max-width: 132mm !important;
+    min-height: 194mm !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    font-size: 11px !important;
+    line-height: 1.35 !important;
+    color: #172554 !important;
+    background: #ffffff !important;
+    box-sizing: border-box !important;
+  }
+}
+
+/* ----------------------------------------------------
+   WAITING ROOM TV DISPLAY (1920x1080 OPTIMIZED)
+   ---------------------------------------------------- */
+.tv-display-root {
+  position: fixed;
+  inset: 0;
+  background: #0f172a;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  z-index: 9999;
+  font-family: 'Inter', system-ui, sans-serif;
+  overflow: hidden;
+}
+
+.tv-header {
+  height: 80px;
+  background: #1e293b;
+  border-bottom: 2px solid #334155;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 32px;
+  flex-shrink: 0;
+}
+
+.tv-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.tv-logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: #5278dc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+}
+
+.tv-brand h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+}
+
+.tv-brand p {
+  margin: 2px 0 0 0;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.tv-clock-cluster {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.tv-clock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: ui-monospace, monospace;
+  font-size: 22px;
+  font-weight: 700;
+  color: #38bdf8;
+  background: #0f172a;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid #334155;
+}
+
+.tv-date {
+  font-size: 13px;
+  color: #cbd5e1;
+}
+
+.tv-btn {
+  background: #334155;
+  border: none;
+  color: #cbd5e1;
+  padding: 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.tv-btn:hover {
+  background: #475569;
+  color: #ffffff;
+}
+
+.tv-main-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 24px;
+  padding: 28px 32px;
+  overflow-y: auto;
+}
+
+.tv-doctor-pod {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+}
+
+.tv-pod-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  background: #253347;
+  border-bottom: 1px solid #334155;
+}
+
+.tv-doc-info h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.tv-spec {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.tv-room-tag {
+  background: #5278dc;
+  color: #ffffff;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.tv-current-serving {
+  padding: 24px 20px;
+  text-align: center;
+  background: #0f172a;
+  border-bottom: 1px solid #334155;
+  flex-shrink: 0;
+}
+
+.tv-serving-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+  margin-bottom: 6px;
+}
+
+.tv-calling-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ef4444;
+  color: #ffffff;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 800;
+  animation: pulse 1.5s infinite;
+}
+
+.tv-huge-token {
+  font-family: ui-monospace, monospace;
+  font-size: 52px;
+  font-weight: 900;
+  color: #38bdf8;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  text-shadow: 0 0 25px rgba(56, 189, 248, 0.35);
+}
+
+.tv-patient-anonymized {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 6px;
+}
+
+.tv-next-list {
+  padding: 16px 20px;
+  flex: 1;
+}
+
+.tv-next-title {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  color: #64748b;
+  letter-spacing: 0.06em;
+  margin-bottom: 10px;
+}
+
+.tv-next-tokens-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tv-next-chip {
+  background: #28374d;
+  border: 1px solid #3d4f68;
+  border-radius: 8px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.tv-next-chip strong {
+  font-family: ui-monospace, monospace;
+  font-size: 15px;
+  color: #ffffff;
+}
+
+.tv-next-chip small {
+  font-size: 9px;
+  color: #94a3b8;
+  font-weight: 700;
+}
+
+.tv-no-waiting {
+  font-size: 12px;
+  color: #64748b;
+  font-style: italic;
+}
+
+.tv-footer-ticker {
+  height: 48px;
+  background: #1e293b;
+  border-top: 1px solid #334155;
+  display: flex;
+  align-items: center;
+  padding: 0 32px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.tv-ticker-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 24px;
+  font-size: 13px;
+  color: #94a3b8;
+  animation: ticker 30s linear infinite;
+}
+
+@keyframes ticker {
+  0% { transform: translateX(100%); }
+  100% { transform: translateX(-100%); }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.85; transform: scale(1.03); }
+}

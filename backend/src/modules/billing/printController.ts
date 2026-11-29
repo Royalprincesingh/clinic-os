@@ -1,0 +1,195 @@
+import type { Request, Response } from 'express';
+import { sendSuccess } from '../../shared/response.js';
+import { asyncHandler } from '../../utils/asyncHandler.js';
+import { a5PrintService } from '../../services/print/a5PrintService.js';
+import { InvoiceModel } from './model.js';
+import { PaymentReceiptModel } from './model.js';
+import { CreditNoteModel } from './model.js';
+import { PatientAdvanceModel } from './model.js';
+import { NotFoundError } from '../../shared/errors.js';
+import { createAuditLog } from '../../shared/audit.js';
+
+export const generateInvoicePdfController = asyncHandler(async (req: Request, res: Response) => {
+  const invoice = await InvoiceModel.findOne({ _id: req.params.id, clinicId: req.tenantId, branchId: req.branchId, archivedAt: null });
+  if (!invoice) throw new NotFoundError('Invoice');
+
+  const printSettings = await (globalThis as any).printSettingsCache?.get(`${req.tenantId}:${req.branchId}`) || {};
+
+  const pdf = await a5PrintService.generateInvoicePdf({
+    clinicName: 'Clinic OS Medical Center',
+    clinicAddress: 'Main Street, City, State',
+    clinicPhone: '+91 99999 99999',
+    clinicEmail: 'billing@clinic.com',
+    branchName: 'Main Branch',
+    documentType: 'invoice',
+    documentTitle: 'CONSULTATION INVOICE',
+    documentNumber: invoice.invoiceNumber,
+    documentDate: new Date((invoice as any).createdAt || Date.now()).toLocaleDateString('en-IN'),
+    patientName: invoice.patientNameSnapshot,
+    patientUhid: invoice.patientUhidSnapshot,
+    patientAge: invoice.patientAgeSnapshot?.toString(),
+    patientGender: invoice.patientGenderSnapshot,
+    doctorName: invoice.doctorNameSnapshot,
+    visitNumber: invoice.visitId?.toString(),
+    opdToken: invoice.opdTokenId?.toString(),
+    items: invoice.lineItems.map((li: any, idx: number) => ({
+      srNo: idx + 1,
+      description: li.description,
+      quantity: li.quantity,
+      rate: li.unitPricePaise / 100,
+      discount: li.discountAmountPaise / 100,
+      tax: li.taxAmountPaise / 100,
+      amount: li.netAmountPaise / 100,
+      hsnSacCode: li.hsnSacCode
+    })),
+    subtotal: invoice.subtotalPaise / 100,
+    totalDiscount: invoice.totalItemDiscountsPaise / 100,
+    cgst: invoice.cgstTotalPaise / 100,
+    sgst: invoice.sgstTotalPaise / 100,
+    igst: invoice.igstTotalPaise / 100,
+    totalTax: invoice.taxTotalPaise / 100,
+    roundOff: invoice.roundOffPaise / 100,
+    grandTotal: invoice.grandTotalPaise / 100,
+    paidAmount: invoice.paidAmountPaise / 100,
+    balanceDue: invoice.outstandingAmountPaise / 100,
+    amountInWords: require('@clinic-os/utilities').amountInWords(invoice.grandTotalPaise),
+    notes: invoice.notes,
+    cancelled: invoice.status === 'cancelled',
+    duplicate: false,
+    printSettings
+  });
+
+  res.set({
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `attachment; filename="${invoice.invoiceNumber}.pdf"`,
+    'Content-Length': pdf.length.toString()
+  });
+  res.send(pdf);
+});
+
+export const generatePaymentReceiptPdfController = asyncHandler(async (req: Request, res: Response) => {
+  const receipt = await PaymentReceiptModel.findOne({ _id: req.params.id, clinicId: req.tenantId, branchId: req.branchId, archivedAt: null });
+  if (!receipt) throw new NotFoundError('Payment receipt');
+
+  const pdf = await a5PrintService.generatePaymentReceiptPdf({
+    clinicName: 'Clinic OS Medical Center',
+    clinicAddress: 'Main Street, City, State',
+    clinicPhone: '+91 99999 99999',
+    clinicEmail: 'billing@clinic.com',
+    branchName: 'Main Branch',
+    documentType: 'payment_receipt',
+    documentTitle: 'PAYMENT RECEIPT',
+    documentNumber: receipt.receiptNumber,
+    documentDate: new Date(receipt.receivedAt).toLocaleDateString('en-IN'),
+    patientName: receipt.patientNameSnapshot,
+    patientUhid: receipt.patientUhidSnapshot,
+    items: [{
+      srNo: 1,
+      description: 'Payment against invoice',
+      quantity: 1,
+      rate: receipt.amountPaise / 100,
+      amount: receipt.amountPaise / 100
+    }],
+    subtotal: receipt.amountPaise / 100,
+    totalDiscount: 0,
+    cgst: 0, sgst: 0, igst: 0, totalTax: 0,
+    roundOff: 0,
+    grandTotal: receipt.amountPaise / 100,
+    paidAmount: receipt.amountPaise / 100,
+    balanceDue: receipt.balanceDueAfterPaise / 100,
+    paymentMode: receipt.paymentMethod,
+    amountInWords: require('@clinic-os/utilities').amountInWords(receipt.amountPaise),
+    duplicate: false
+  });
+
+  res.set({
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `attachment; filename="${receipt.receiptNumber}.pdf"`,
+    'Content-Length': pdf.length.toString()
+  });
+  res.send(pdf);
+});
+
+export const generateCreditNotePdfController = asyncHandler(async (req: Request, res: Response) => {
+  const creditNote = await CreditNoteModel.findOne({ _id: req.params.id, clinicId: req.tenantId, branchId: req.branchId, archivedAt: null });
+  if (!creditNote) throw new NotFoundError('Credit note');
+
+  const pdf = await a5PrintService.generateCreditNotePdf({
+    clinicName: 'Clinic OS Medical Center',
+    clinicAddress: 'Main Street, City, State',
+    clinicPhone: '+91 99999 99999',
+    clinicEmail: 'billing@clinic.com',
+    branchName: 'Main Branch',
+    documentType: 'credit_note',
+    documentTitle: 'CREDIT NOTE',
+    documentNumber: creditNote.creditNoteNumber,
+    documentDate: new Date((creditNote as any).createdAt || Date.now()).toLocaleDateString('en-IN'),
+    patientName: creditNote.patientNameSnapshot,
+    patientUhid: creditNote.patientUhidSnapshot,
+    items: [{
+      srNo: 1,
+      description: 'Credit against original invoice',
+      quantity: 1,
+      rate: creditNote.creditAmountPaise / 100,
+      amount: creditNote.creditAmountPaise / 100
+    }],
+    subtotal: creditNote.creditAmountPaise / 100,
+    totalDiscount: 0,
+    cgst: 0, sgst: 0, igst: 0, totalTax: creditNote.taxAdjustmentPaise / 100,
+    roundOff: 0,
+    grandTotal: creditNote.creditAmountPaise / 100,
+    paidAmount: 0,
+    balanceDue: creditNote.creditAmountPaise / 100,
+    amountInWords: require('@clinic-os/utilities').amountInWords(creditNote.creditAmountPaise),
+    duplicate: false
+  });
+
+  res.set({
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `attachment; filename="${creditNote.creditNoteNumber}.pdf"`,
+    'Content-Length': pdf.length.toString()
+  });
+  res.send(pdf);
+});
+
+export const generateAdvanceReceiptPdfController = asyncHandler(async (req: Request, res: Response) => {
+  const advance = await PatientAdvanceModel.findOne({ _id: req.params.id, clinicId: req.tenantId, branchId: req.branchId, archivedAt: null });
+  if (!advance) throw new NotFoundError('Advance receipt');
+
+  const pdf = await a5PrintService.generateAdvanceReceiptPdf({
+    clinicName: 'Clinic OS Medical Center',
+    clinicAddress: 'Main Street, City, State',
+    clinicPhone: '+91 99999 99999',
+    clinicEmail: 'billing@clinic.com',
+    branchName: 'Main Branch',
+    documentType: 'advance_receipt',
+    documentTitle: 'ADVANCE RECEIPT',
+    documentNumber: advance.advanceNumber,
+    documentDate: new Date(advance.receivedAt).toLocaleDateString('en-IN'),
+    patientName: advance.patientNameSnapshot,
+    patientUhid: advance.patientUhidSnapshot,
+    items: [{
+      srNo: 1,
+      description: 'Patient advance received',
+      quantity: 1,
+      rate: advance.amountReceivedPaise / 100,
+      amount: advance.amountReceivedPaise / 100
+    }],
+    subtotal: advance.amountReceivedPaise / 100,
+    totalDiscount: 0,
+    cgst: 0, sgst: 0, igst: 0, totalTax: 0,
+    roundOff: 0,
+    grandTotal: advance.amountReceivedPaise / 100,
+    paidAmount: advance.amountReceivedPaise / 100,
+    balanceDue: advance.balancePaise / 100,
+    amountInWords: require('@clinic-os/utilities').amountInWords(advance.amountReceivedPaise),
+    duplicate: false
+  });
+
+  res.set({
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `attachment; filename="${advance.advanceNumber}.pdf"`,
+    'Content-Length': pdf.length.toString()
+  });
+  res.send(pdf);
+});

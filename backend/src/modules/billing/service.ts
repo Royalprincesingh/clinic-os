@@ -1,0 +1,580 @@
+import { NotFoundError, BadRequestError, ConflictError, ForbiddenError } from '../../shared/errors.js';
+import { buildPaginationMeta, type PaginationParams } from '../../shared/pagination.js';
+import { generateInvoiceNumber as utilGenerateInvoiceNumber } from '@clinic-os/utilities';
+import { calculateLineItem, calculateInvoiceTotals, validateMoneyAmounts, amountInWords } from '@clinic-os/utilities';
+import {
+  InvoiceModel, InvoiceSnapshotModel, InvoiceSequenceModel,
+  PaymentAllocationModel, PaymentReceiptModel,
+  RefundRequestModel, CreditNoteModel,
+  PatientAdvanceModel, AdvanceAllocationModel,
+  CashSessionModel, CashMovementModel, CashClosingModel,
+  PrintSettingModel, PrintTemplateModel,
+  PaymentGatewayOrderModel, WebhookEventModel, IdempotencyRecordModel,
+  JournalEntryModel, JournalLineModel, DoctorRevenueModel
+} from './model.js';
+import { PaymentModel } from '../payments/model.js';
+import { ClinicServiceModel as ServiceModel } from '../services/model.js';
+import { DoctorModel } from '../doctors/model.js';
+import { PatientModel } from '../patients/model.js';
+import { createAuditLog } from '../../shared/audit.js';
+import mongoose, { Types } from 'mongoose';
+import dayjs from 'dayjs';
+
+export class BillingService {
+  // ============================================================================
+  // Invoice Number Generation (atomic, concurrent-safe)
+  // ============================================================================
+  async generateInvoiceNumber(clinicId: string, branchId?: string, options?: { entityType?: string; prefix?: string; financialYear?: string; padding?: number }): Promise<string> {
+    const entityType = options?.entityType ?? 'invoice';
+    const seq = await InvoiceSequenceModel.findOne({ clinicId, branchId: branchId ?? null, entityType, isActive: true });
+    if (!seq) {
+      // Create default sequence
+      const newSeq = await InvoiceSequenceModel.create({
+        clinicId, branchId: branchId ?? null, entityType,
+        prefix: options?.prefix ?? 'INV',
+        suffix: '',
+        separator: '-',
+        paddingLength: options?.padding ?? 5,
+        resetPolicy: 'financial_year',
+        currentValue: 0,
+        lastResetKey: '',
+        isActive: true,
+        createdBy: new Types.ObjectId(),
+        updatedBy: new Types.ObjectId()
+      });
+      const fy = options?.financialYear ?? dayjs().month() >= 3 ? `${dayjs().year()}-${String(dayjs().year() + 1).slice(-2)}` : `${dayjs().year() - 1}-${String(dayjs().year()).slice(-2)}`;
+      return utilGenerateInvoiceNumber(1, { prefix: newSeq.prefix, financialYear: fy, padding: newSeq.paddingLength });
+    }
+    const updated = await InvoiceSequenceModel.findOneAndUpdate(
+      { _id: seq._id },
+      { $inc: { currentValue: 1 } },
+      { new: true }
+    );
+    const fy = options?.financialYear ?? dayjs().month() >= 3 ? `${dayjs().year()}-${String(dayjs().year() + 1).slice(-2)}` : `${dayjs().year() - 1}-${String(dayjs().year()).slice(-2)}`;
+    return utilGenerateInvoiceNumber(updated!.currentValue, { prefix: seq.prefix, financialYear: fy, padding: seq.paddingLength });
+  }
+
+  // ============================================================================
+  // Calculate invoice (server-side validation, never trust frontend)
+  // ============================================================================
+  async calculateInvoice(clinicId: string, branchId: string, input: {
+    items: Array<{
+      serviceId?: string;
+      itemType: string;
+      description: string;
+      quantity: number;
+      unitPricePaise: number;
+      discountType?: 'none' | 'flat' | 'percent';
+      discountValue?: number;
+      taxRateBps?: number;
+      isTaxInclusive?: boolean;
+      cgstRateBps?: number;
+      sgstRateBps?: number;
+      igstRateBps?: number;
+      hsnSacCode?: string;
+      doctorId?: string;
+    }>;
+    invoiceLevelDiscountType?: 'none' | 'flat' | 'percent';
+    invoiceLevelDiscountValue?: number;
+    roundOffPaise?: number;
+  }) {
+    const lineItems: any[] = [];
+    for (const item of input.items) {
+      const calc = calculateLineItem({
+        quantity: item.quantity,
+        unitPricePaise: item.unitPricePaise,
+        discountType: item.discountType,
+        discountValue: item.discountValue,
+        taxRateBps: item.taxRateBps,
+        isTaxInclusive: item.isTaxInclusive,
+        cgstRateBps: item.cgstRateBps,
+        sgstRateBps: item.sgstRateBps,
+        igstRateBps: item.igstRateBps
+      });
+      lineItems.push({
+        ...calc,
+        serviceId: item.serviceId ? new Types.ObjectId(item.serviceId) : undefined,
+        doctorId: item.doctorId ? new Types.ObjectId(item.doctorId) : undefined,
+        description: item.description,
+        hsnSacCode: item.hsnSacCode,
+        itemType: item.itemType
+      });
+    }
+    const totals = calculateInvoiceTotals(lineItems, {
+      invoiceLevelDiscountType: input.invoiceLevelDiscountType,
+      invoiceLevelDiscountValue: input.invoiceLevelDiscountValue,
+      roundOffPaise: input.roundOffPaise
+    });
+    const validation = validateMoneyAmounts(totals);
+    if (!validation.valid) {
+      throw new BadRequestError(validation.errors.join('; '));
+    }
+    return { lineItems, totals, amountInWords: amountInWords(totals.grandTotalPaise) };
+  }
+
+  // ============================================================================
+  // Create draft invoice
+  // ============================================================================
+  async createDraftInvoice(clinicId: string, branchId: string, input: any, actorId?: string) {
+    const patient = await PatientModel.findOne({ _id: input.patientId, clinicId, archivedAt: null }).lean();
+    if (!patient) throw new NotFoundError('Patient');
+
+    const invoiceNumber = await this.generateInvoiceNumber(clinicId, branchId, {
+      entityType: 'invoice',
+      financialYear: input.financialYear
+    });
+
+    const financialYear = input.financialYear || (dayjs().month() >= 3 ? `${dayjs().year()}-${String(dayjs().year() + 1).slice(-2)}` : `${dayjs().year() - 1}-${String(dayjs().year()).slice(-2)}`);
+
+    const calculation = await this.calculateInvoice(clinicId, branchId, {
+      items: input.items.map((item: any) => ({
+        serviceId: item.serviceId,
+        itemType: item.itemType || 'service',
+        description: item.description,
+        quantity: item.quantity,
+        unitPricePaise: item.unitPricePaise,
+        discountType: item.discountType,
+        discountValue: item.discountValue,
+        taxRateBps: item.taxRateBps,
+        isTaxInclusive: item.isTaxInclusive,
+        cgstRateBps: item.cgstRateBps,
+        sgstRateBps: item.sgstRateBps,
+        igstRateBps: item.igstRateBps,
+        hsnSacCode: item.hsnSacCode,
+        doctorId: item.doctorId
+      })),
+      invoiceLevelDiscountType: input.invoiceLevelDiscountType,
+      invoiceLevelDiscountValue: input.invoiceLevelDiscountValue,
+      roundOffPaise: input.roundOffPaise
+    });
+
+    const invoice = await InvoiceModel.create({
+      ...tenantRefs(clinicId, branchId),
+      invoiceNumber,
+      financialYear,
+      invoiceType: input.invoiceType || 'consultation',
+      patientId: input.patientId,
+      patientUhidSnapshot: patient.uhid || '',
+      patientNameSnapshot: patient.name,
+      patientAgeSnapshot: patient.age,
+      patientGenderSnapshot: patient.gender,
+      patientMobileSnapshot: patient.mobile || '',
+      doctorId: input.doctorId ? new Types.ObjectId(input.doctorId) : undefined,
+      doctorNameSnapshot: input.doctorNameSnapshot || '',
+      visitId: input.visitId ? new Types.ObjectId(input.visitId) : undefined,
+      appointmentId: input.appointmentId ? new Types.ObjectId(input.appointmentId) : undefined,
+      opdTokenId: input.opdTokenId ? new Types.ObjectId(input.opdTokenId) : undefined,
+      billingEmployeeId: new Types.ObjectId(actorId || 'system'),
+      billingEmployeeNameSnapshot: input.billingEmployeeNameSnapshot || 'Staff',
+      currency: input.currency || 'INR',
+      lineItems: calculation.lineItems.map((li: any, idx: number) => ({
+        ...li,
+        lineNumber: idx + 1,
+        patientId: new Types.ObjectId(input.patientId)
+      })),
+      subtotalPaise: calculation.totals.subtotalPaise,
+      totalItemDiscountsPaise: calculation.totals.totalDiscountPaise,
+      invoiceLevelDiscountType: input.invoiceLevelDiscountType || 'none',
+      invoiceLevelDiscountValue: input.invoiceLevelDiscountValue || 0,
+      invoiceLevelDiscountAmountPaise: calculation.totals.totalDiscountPaise,
+      discountReason: input.discountReason,
+      taxableTotalPaise: calculation.totals.taxableTotalPaise,
+      cgstTotalPaise: calculation.totals.cgstTotalPaise,
+      sgstTotalPaise: calculation.totals.sgstTotalPaise,
+      igstTotalPaise: calculation.totals.igstTotalPaise,
+      taxTotalPaise: calculation.totals.taxTotalPaise,
+      roundOffPaise: calculation.totals.roundOffPaise,
+      grandTotalPaise: calculation.totals.grandTotalPaise,
+      paidAmountPaise: 0,
+      advanceAppliedPaise: 0,
+      outstandingAmountPaise: calculation.totals.grandTotalPaise,
+      refundedAmountPaise: 0,
+      creditNoteAmountPaise: 0,
+      status: 'draft',
+      paymentStatus: 'initiated',
+      isLocked: false,
+      notes: input.notes,
+      paymentTerms: input.paymentTerms,
+      dueDate: input.dueDate ? new Date(input.dueDate) : undefined,
+      pricingRuleUsed: input.pricingRuleUsed,
+      printCount: 0,
+      createdBy: actorId ? new Types.ObjectId(actorId) : undefined,
+      updatedBy: actorId ? new Types.ObjectId(actorId) : undefined
+    });
+
+    await createAuditLog({
+      clinicId, branchId, actorId,
+      module: 'billing',
+      resourceType: 'invoice',
+      resourceId: invoice._id,
+      resourceIdentifier: invoiceNumber,
+      action: 'create',
+      summary: `Draft invoice ${invoiceNumber} created for patient ${patient.name}`,
+      newSnapshot: { invoiceNumber, status: 'draft', grandTotalPaise: calculation.totals.grandTotalPaise },
+      severity: 'info'
+    });
+
+    return invoice;
+  }
+
+  // ============================================================================
+  // Finalize invoice (lock, create snapshot, post journal entries)
+  // ============================================================================
+  async finalizeInvoice(clinicId: string, branchId: string, invoiceId: string, actorId?: string) {
+    const invoice = await InvoiceModel.findOne({ _id: invoiceId, clinicId, branchId, archivedAt: null });
+    if (!invoice) throw new NotFoundError('Invoice');
+    if (invoice.isLocked) throw new ConflictError('This invoice has already been finalized');
+    if (invoice.status === 'cancelled') throw new BadRequestError('Cannot finalize a cancelled invoice');
+
+    const session = await mongoose.startSession();
+    session.startTransaction();
+    try {
+      invoice.isLocked = true;
+      invoice.status = invoice.grandTotalPaise === 0 ? 'paid' : 'unpaid';
+      invoice.paymentStatus = invoice.grandTotalPaise === 0 ? 'successful' : 'pending';
+      invoice.finalizedAt = new Date();
+      (invoice as any).updatedBy = actorId ? new Types.ObjectId(actorId) : undefined;
+      await invoice.save({ session });
+
+      // Create immutable snapshot
+      await InvoiceSnapshotModel.create([{
+        clinicId, branchId,
+        invoiceId: invoice._id,
+        invoiceNumber: invoice.invoiceNumber,
+        snapshotType: 'finalized',
+        snapshotData: invoice.toObject()
+      }], { session });
+
+      // Post journal entry
+      await this.postInvoiceJournalEntry(clinicId, branchId, invoice, actorId, session);
+
+      // Update doctor revenue
+      await this.updateDoctorRevenue(clinicId, branchId, invoice, actorId, session);
+
+      await session.commitTransaction();
+      return invoice;
+    } catch (error) {
+      await session.abortTransaction();
+      throw error;
+    } finally {
+      session.endSession();
+    }
+  }
+
+  // ============================================================================
+  // Cancel invoice
+  // ============================================================================
+  async cancelInvoice(clinicId: string, branchId: string, invoiceId: string, reason: string, actorId?: string, approvedBy?: string) {
+    const invoice = await InvoiceModel.findOne({ _id: invoiceId, clinicId, branchId, archivedAt: null });
+    if (!invoice) throw new NotFoundError('Invoice');
+    if (invoice.isLocked && invoice.status === 'paid') {
+      throw new BadRequestError('This invoice cannot be cancelled until the refund workflow is completed');
+    }
+
+    const session = await mongoose.startSession();
+    session.startTransaction();
+    try {
+      invoice.status = 'cancelled';
+      invoice.paymentStatus = 'cancelled';
+      invoice.cancelledAt = new Date();
+      invoice.cancelReason = reason;
+      invoice.cancelledBy = actorId ? new Types.ObjectId(actorId) : undefined;
+      invoice.isLocked = true;
+      (invoice as any).updatedBy = actorId ? new Types.ObjectId(actorId) : undefined;
+      await invoice.save({ session });
+
+      await InvoiceSnapshotModel.create([{
+        clinicId, branchId,
+        invoiceId: invoice._id,
+        invoiceNumber: invoice.invoiceNumber,
+        snapshotType: 'cancelled',
+        snapshotData: invoice.toObject()
+      }], { session });
+
+      await session.commitTransaction();
+
+      await createAuditLog({
+        clinicId, branchId, actorId,
+        module: 'billing',
+        resourceType: 'invoice',
+        resourceId: invoice._id,
+        resourceIdentifier: invoice.invoiceNumber,
+        action: 'status_change',
+        summary: `Invoice ${invoice.invoiceNumber} cancelled: ${reason}`,
+        newSnapshot: { status: 'cancelled', cancelReason: reason },
+        severity: 'critical'
+      });
+
+      return invoice;
+    } catch (error) {
+      await session.abortTransaction();
+      throw error;
+    } finally {
+      session.endSession();
+    }
+  }
+
+  // ============================================================================
+  // List invoices with filtering
+  // ============================================================================
+  async listInvoices(clinicId: string, branchId: string, pagination: PaginationParams, filters: any) {
+    const filter: any = { clinicId, branchId, archivedAt: null };
+    if (filters.status) filter.status = filters.status;
+    if (filters.paymentStatus) filter.paymentStatus = filters.paymentStatus;
+    if (filters.invoiceType) filter.invoiceType = filters.invoiceType;
+    if (filters.doctorId) filter.doctorId = filters.doctorId;
+    if (filters.patientId) filter.patientId = filters.patientId;
+    if (filters.startDate || filters.endDate) {
+      filter.createdAt = {};
+      if (filters.startDate) filter.createdAt.$gte = new Date(filters.startDate);
+      if (filters.endDate) filter.createdAt.$lte = new Date(filters.endDate);
+    }
+    if (filters.minAmount || filters.maxAmount) {
+      filter.grandTotalPaise = {};
+      if (filters.minAmount) filter.grandTotalPaise.$gte = Number(filters.minAmount) * 100;
+      if (filters.maxAmount) filter.grandTotalPaise.$lte = Number(filters.maxAmount) * 100;
+    }
+    if (pagination.search) {
+      filter.$or = [
+        { invoiceNumber: { $regex: pagination.search, $options: 'i' } },
+        { patientNameSnapshot: { $regex: pagination.search, $options: 'i' } },
+        { patientUhidSnapshot: { $regex: pagination.search } },
+        { patientMobileSnapshot: { $regex: pagination.search } }
+      ];
+    }
+
+    const sort: any = { [pagination.sortBy]: pagination.sortOrder === 'asc' ? 1 : -1 };
+    const [items, total] = await Promise.all([
+      InvoiceModel.find(filter).sort(sort).skip(pagination.skip).limit(pagination.limit).lean(),
+      InvoiceModel.countDocuments(filter)
+    ]);
+
+    return { items, meta: buildPaginationMeta(pagination.page, pagination.limit, total) };
+  }
+
+  // ============================================================================
+  // Get invoice by ID with line items
+  // ============================================================================
+  async getInvoice(clinicId: string, branchId: string, invoiceId: string) {
+    const invoice = await InvoiceModel.findOne({ _id: invoiceId, clinicId, branchId, archivedAt: null }).lean();
+    if (!invoice) throw new NotFoundError('Invoice');
+    return invoice;
+  }
+
+  // ============================================================================
+  // Get invoice history (snapshots)
+  // ============================================================================
+  async getInvoiceHistory(clinicId: string, invoiceId: string) {
+    return InvoiceSnapshotModel.find({ clinicId, invoiceId }).sort({ createdAt: -1 }).lean();
+  }
+
+  // ============================================================================
+  // Get pending dues with patient grouping & ageing analysis
+  // ============================================================================
+  async getPendingDues(clinicId: string, branchId?: string) {
+    const filter: Record<string, unknown> = {
+      clinicId,
+      status: { $in: ['finalized', 'partially_paid', 'unpaid', 'overdue'] },
+      outstandingAmountPaise: { $gt: 0 },
+      archivedAt: null
+    };
+    if (branchId && branchId !== 'all') {
+      filter.branchId = branchId;
+    }
+
+    const invoices = await InvoiceModel.find(filter)
+      .populate('patientId', 'name mobile uhid gender age')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const now = dayjs();
+    let totalOutstandingPaise = 0;
+    const patientMap = new Map<string, any>();
+
+    const ageing = {
+      current0to30Paise: 0,
+      days31to60Paise: 0,
+      days61to90Paise: 0,
+      days90PlusPaise: 0
+    };
+
+    for (const inv of invoices as any[]) {
+      const due = inv.outstandingAmountPaise || 0;
+      totalOutstandingPaise += due;
+      const days = now.diff(dayjs(inv.createdAt), 'day');
+
+      if (days <= 30) ageing.current0to30Paise += due;
+      else if (days <= 60) ageing.days31to60Paise += due;
+      else if (days <= 90) ageing.days61to90Paise += due;
+      else ageing.days90PlusPaise += due;
+
+      const pKey = String(inv.patientId?._id || inv.patientId || inv.patientNameSnapshot);
+      if (!patientMap.has(pKey)) {
+        patientMap.set(pKey, {
+          patientId: inv.patientId?._id || inv.patientId,
+          patientName: inv.patientNameSnapshot || inv.patientId?.name || 'Unknown Patient',
+          uhid: inv.patientId?.uhid || '',
+          mobile: inv.patientId?.mobile || '',
+          totalDuePaise: 0,
+          invoicesCount: 0,
+          invoices: []
+        });
+      }
+
+      const p = patientMap.get(pKey);
+      p.totalDuePaise += due;
+      p.invoicesCount += 1;
+      p.invoices.push({
+        invoiceId: inv._id,
+        invoiceNumber: inv.invoiceNumber,
+        createdAt: inv.createdAt,
+        daysOverdue: days,
+        grandTotalPaise: inv.grandTotalPaise,
+        paidAmountPaise: inv.paidAmountPaise,
+        outstandingAmountPaise: inv.outstandingAmountPaise,
+        invoiceType: inv.invoiceType
+      });
+    }
+
+    return {
+      totalOutstandingPaise,
+      totalPatientsCount: patientMap.size,
+      totalInvoicesCount: invoices.length,
+      ageing,
+      patients: Array.from(patientMap.values()).sort((a, b) => b.totalDuePaise - a.totalDuePaise)
+    };
+  }
+
+  // ============================================================================
+  // Private: Post journal entry for invoice
+  // ============================================================================
+  private async postInvoiceJournalEntry(clinicId: string, branchId: string, invoice: any, actorId: string | undefined, session: any) {
+    // Debit: Patient Receivables / Cash, Credit: Consultation Revenue
+    const entry = await JournalEntryModel.create([{
+      clinicId, branchId,
+      entryNumber: `JINV-${invoice.invoiceNumber}`,
+      entryDate: new Date(),
+      referenceType: 'invoice',
+      referenceId: invoice._id,
+      referenceNumber: invoice.invoiceNumber,
+      description: `Invoice ${invoice.invoiceNumber} - ${invoice.patientNameSnapshot}`,
+      status: 'posted',
+      totalDebitPaise: invoice.grandTotalPaise,
+      totalCreditPaise: invoice.grandTotalPaise,
+      isBalanced: true,
+      postedBy: actorId ? new Types.ObjectId(actorId) : undefined,
+      postedAt: new Date()
+    }], { session });
+
+    await JournalLineModel.create([{
+      clinicId, branchId,
+      journalEntryId: entry[0]!._id,
+      accountId: new Types.ObjectId(),
+      accountCode: '1200',
+      accountName: 'Patient Receivables',
+      accountType: 'asset',
+      debitPaise: invoice.outstandingAmountPaise,
+      creditPaise: 0,
+      description: `Amount due from ${invoice.patientNameSnapshot}`,
+      lineNumber: 1
+    }, {
+      clinicId, branchId,
+      journalEntryId: entry[0]!._id,
+      accountId: new Types.ObjectId(),
+      accountCode: '4000',
+      accountName: 'Consultation Revenue',
+      accountType: 'income',
+      debitPaise: 0,
+      creditPaise: invoice.grandTotalPaise,
+      description: `Revenue from ${invoice.invoiceType} invoice`,
+      lineNumber: 2
+    }], { session });
+  }
+
+  // ============================================================================
+  // Private: Update doctor revenue tracking
+  // ============================================================================
+  private async updateDoctorRevenue(clinicId: string, branchId: string, invoice: any, actorId: string | undefined, session: any) {
+    if (!invoice.doctorId) return;
+    const periodStart = dayjs(invoice.createdAt).startOf('month').toDate();
+    const periodEnd = dayjs(invoice.createdAt).endOf('month').toDate();
+
+    await DoctorRevenueModel.create([{
+      clinicId, branchId,
+      doctorId: invoice.doctorId,
+      doctorNameSnapshot: invoice.doctorNameSnapshot || 'Doctor',
+      invoiceId: invoice._id,
+      invoiceNumber: invoice.invoiceNumber,
+      consultationBilledPaise: invoice.invoiceType === 'consultation' ? invoice.grandTotalPaise : 0,
+      consultationCollectedPaise: invoice.paidAmountPaise,
+      procedureRevenuePaise: invoice.invoiceType === 'procedure' ? invoice.grandTotalPaise : 0,
+      discountsPaise: invoice.totalItemDiscountsPaise + invoice.invoiceLevelDiscountAmountPaise,
+      refundsPaise: invoice.refundedAmountPaise,
+      outstandingPaise: invoice.outstandingAmountPaise,
+      commissionBasisPaise: invoice.paidAmountPaise,
+      periodStart, periodEnd
+    }], { session });
+  }
+
+  // ============================================================================
+  // Dashboard statistics
+  // ============================================================================
+  async getDashboardStats(clinicId: string, branchId: string, dateFrom: Date, dateTo: Date) {
+    const match: any = { clinicId, branchId, createdAt: { $gte: dateFrom, $lte: dateTo }, archivedAt: null };
+
+    const [totalInvoices, paidInvoices, partialInvoices, unpaidInvoices, cancelledInvoices] = await Promise.all([
+      InvoiceModel.countDocuments({ ...match, status: { $nin: ['cancelled', 'draft'] } }),
+      InvoiceModel.countDocuments({ ...match, status: 'paid' }),
+      InvoiceModel.countDocuments({ ...match, status: 'partially_paid' }),
+      InvoiceModel.countDocuments({ ...match, status: 'unpaid' }),
+      InvoiceModel.countDocuments({ ...match, status: 'cancelled' })
+    ]);
+
+    const aggregation = await InvoiceModel.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: null,
+          totalBilled: { $sum: '$grandTotalPaise' },
+          totalCollected: { $sum: '$paidAmountPaise' },
+          totalDiscount: { $sum: '$totalItemDiscountsPaise' },
+          totalTax: { $sum: '$taxTotalPaise' },
+          totalRefunded: { $sum: '$refundedAmountPaise' },
+          totalOutstanding: { $sum: '$outstandingAmountPaise' }
+        }
+      }
+    ]);
+
+    const stats = aggregation[0] || { totalBilled: 0, totalCollected: 0, totalDiscount: 0, totalTax: 0, totalRefunded: 0, totalOutstanding: 0 };
+
+    // Payment mode breakdown
+    const paymentModes = await PaymentModel.aggregate([
+      { $match: { clinicId, branchId, paymentDate: { $gte: dateFrom, $lte: dateTo }, status: 'successful' } },
+      { $group: { _id: '$paymentMethod', total: { $sum: '$amountPaise' } } }
+    ]);
+
+    return {
+      totalInvoices,
+      paidInvoices,
+      partiallyPaidInvoices: partialInvoices,
+      unpaidInvoices,
+      cancelledInvoices,
+      totalBilledPaise: stats.totalBilled,
+      totalCollectedPaise: stats.totalCollected,
+      totalDiscountPaise: stats.totalDiscount,
+      totalTaxPaise: stats.totalTax,
+      totalRefundedPaise: stats.totalRefunded,
+      totalOutstandingPaise: stats.totalOutstanding,
+      paymentModes
+    };
+  }
+}
+
+function tenantRefs(clinicId: string, branchId: string) {
+  return {
+    clinicId: new Types.ObjectId(clinicId),
+    branchId: new Types.ObjectId(branchId)
+  };
+}
+
+export const billingService = new BillingService();

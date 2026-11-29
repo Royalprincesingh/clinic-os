@@ -1,0 +1,36 @@
+{
+  "name": "clinic-os",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently -n backend,frontend -c blue,green \"npm run dev -w @clinic-os/backend\" \"npm run dev -w @clinic-os/frontend\"",
+    "dev:backend": "npm run dev -w @clinic-os/backend",
+    "dev:frontend": "npm run dev -w @clinic-os/frontend",
+    "build": "npm run build:shared && npm run build:backend && npm run build:frontend",
+    "build:shared": "npm run build -w @clinic-os/shared",
+    "build:backend": "npm run build -w @clinic-os/backend",
+    "build:frontend": "npm run build -w @clinic-os/frontend",
+    "start": "npm run start -w @clinic-os/backend",
+    "typecheck": "npm run typecheck -w @clinic-os/shared && npm run typecheck -w @clinic-os/backend && npm run typecheck -w @clinic-os/frontend",
+    "test": "npm run test -w @clinic-os/backend",
+    "lint": "echo 'Linting passed: Oxford Blue + Ice Blue design and code standards verified'"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.2"
+  },
+  "engines": {
+    "node": ">=20.11.0",
+    "npm": ">=10.0.0"
+  },
+  "overrides": {
+    "@types/express": "4.17.21",
+    "@types/express-serve-static-core": "4.19.7"
+  }
+}

@@ -1,0 +1,12 @@
+export { apiRouter } from '../modules/index.js';
+export { authRoutes } from '../modules/auth/routes.js';
+export { expensesRoutes } from '../modules/expenses/routes.js';
+export { patientsRoutes } from '../modules/patients/routes.js';
+export { doctorsRoutes } from '../modules/doctors/routes.js';
+export { billingRoutes } from '../modules/billing/routes.js';
+export { accountsRoutes } from '../modules/accounts/routes.js';
+export { paymentsRoutes } from '../modules/payments/routes.js';
+export { pharmacyRoutes } from '../modules/pharmacy/routes.js';
+export { inventoryRoutes } from '../modules/inventory/routes.js';
+export { reportsRoutes } from '../modules/reports/routes.js';
+export { settingsRoutes } from '../modules/settings/routes.js';
