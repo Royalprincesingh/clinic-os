@@ -61,6 +61,7 @@ export function AppRoutes() {
             </ProtectedRoute>
           }
         >
+          <Route index element={<Navigate to="/clinic/dashboard" replace />} />
           <Route
             element={<ProtectedRoute requiredPermissions={[PERMISSIONS.DASHBOARD_VIEW]} />}
           >
@@ -90,13 +91,15 @@ export function AppRoutes() {
           </Route>
           <Route element={<ProtectedRoute requiredPermissions={[PERMISSIONS.BILLING_READ]} />}>
             <Route path="billing" element={<BillingPage />} />
-            <Route path="billing/invoice/new" element={<InvoiceFormPage />} />
-            <Route path="billing/create" element={<InvoiceFormPage />} />
+            <Route element={<ProtectedRoute requiredPermissions={[PERMISSIONS.BILLING_WRITE]} />}>
+              <Route path="billing/invoice/new" element={<InvoiceFormPage />} />
+              <Route path="billing/create" element={<InvoiceFormPage />} />
+            </Route>
             <Route path="billing/pending-dues" element={<PendingDuesPage />} />
             <Route path="billing/payments" element={<PaymentsListPage />} />
             <Route path="billing/refunds" element={<RefundsPage />} />
             <Route path="billing/day-closing" element={<DayClosingPage />} />
-            <Route path="billing/*" element={<BillingPage />} />
+            <Route path="billing/*" element={<Navigate to="/clinic/billing" replace />} />
           </Route>
           <Route
             element={<ProtectedRoute requiredPermissions={[PERMISSIONS.PHARMACY_READ]} />}>
