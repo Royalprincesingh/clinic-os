@@ -20,6 +20,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 export default function PaymentsListPage() {
   const [page, setPage] = React.useState(1);
+  const [receiptError,setReceiptError]=React.useState('');
+  async function downloadReceipt(id:string){try{setReceiptError('');const blob=await api.downloadPaymentReceiptPdf(id);const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='receipt-'+id+'.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){setReceiptError(e instanceof Error?e.message:String(e));}}
   const [search, setSearch] = React.useState('');
   const [selectedMethod, setSelectedMethod] = React.useState('all');
 
@@ -36,9 +38,9 @@ export default function PaymentsListPage() {
     }
     if (search.trim()) {
       const q = search.toLowerCase();
-      const matchReceipt = p.receiptNumber?.toLowerCase().includes(q);
+      const matchReceipt = (p.paymentNumber??p.receiptNumber)?.toLowerCase().includes(q);
       const matchPatient = p.patientName?.toLowerCase().includes(q) || p.patientId?.name?.toLowerCase().includes(q);
-      const matchRef = p.transactionReference?.toLowerCase().includes(q);
+      const matchRef = (p.referenceNumber??p.transactionReference)?.toLowerCase().includes(q);
       if (!matchReceipt && !matchPatient && !matchRef) return false;
     }
     return true;
@@ -56,6 +58,7 @@ export default function PaymentsListPage() {
         ]}
       />
 
+      {receiptError&&<p role="alert" className="text-red-700">{receiptError}</p>}
       {/* Filter and Search Bar */}
       <Card className="border border-slate-200 bg-white shadow-xs rounded-xl">
         <CardContent className="p-4">
@@ -116,7 +119,7 @@ export default function PaymentsListPage() {
                 filteredPayments.map((p: any) => (
                   <tr key={p._id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="px-5 py-3.5 font-mono font-medium text-[#233876]">
-                      {p.receiptNumber || 'RCP-' + p._id.slice(-6).toUpperCase()}
+                      {p.paymentNumber || p.receiptNumber || '—'}
                     </td>
                     <td className="px-5 py-3.5 text-slate-600">
                       {formatDateTime(p.paymentDate || p.createdAt)}
@@ -135,7 +138,7 @@ export default function PaymentsListPage() {
                       </span>
                     </td>
                     <td className="px-5 py-3.5 font-mono text-slate-500">
-                      {p.transactionReference || '—'}
+                      {p.referenceNumber || p.transactionReference || '—'}
                     </td>
                     <td className="px-5 py-3.5 text-right font-bold text-emerald-700">
                       {formatPaise(p.amountPaise || (p.amount ? p.amount * 100 : 0))}
@@ -156,7 +159,7 @@ export default function PaymentsListPage() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => window.print()}
+                        onClick={() => void downloadReceipt(p._id)}
                         className="h-7 px-2 text-xs text-[#233876] hover:bg-[#E6EDFC]"
                       >
                         <Printer className="w-3.5 h-3.5 mr-1" />
