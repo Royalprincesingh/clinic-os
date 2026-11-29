@@ -14,15 +14,15 @@ export function AppShell() {
   const setCommandPaletteOpen = useUiStore((s) => s.setCommandPaletteOpen);
 
   return (
-    <div className="flex min-h-screen bg-background text-ink">
+    <div className="flex min-h-screen bg-[#F5F7FC] text-ink">
       <Sidebar />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <Header />
 
-        <main className="flex-1 p-4 sm:p-6">
+        <main className="flex-1 min-w-0 px-4 py-5 sm:px-6 lg:px-8">
           <div className="mx-auto w-full max-w-[1600px]">
-            <ErrorBoundary>
+            <ErrorBoundary key={location.pathname}>
               <React.Suspense fallback={<LoadingPage />}>
                 <motion.div
                   key={location.pathname}
