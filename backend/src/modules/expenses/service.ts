@@ -368,16 +368,10 @@ export class ExpensesService {
   // ─── Cancel expense ───────────────────────────────────────────────────────────
 
   async cancelExpense(clinicId: string, expenseId: string, reason: string, actorId?: string) {
-    const expense = await Expense.findOne({ _id: expenseId, clinicId });
-    if (!expense) throw new Error('Expense not found.');
-    if (!['draft','submitted','approved'].includes(expense.status)) throw new Error('Only unpaid active expenses can be cancelled.');
-    if(typeof reason!=='string'||reason.trim().length<3)throw new Error('Cancellation reason is required.');
-
-    expense.status = 'cancelled';
-    expense.rejectionReason = reason.trim();
-    if (actorId) expense.updatedBy = new Types.ObjectId(actorId);
-    await expense.save();
-    return expense.toObject();
+    if(typeof reason!=='string'||reason.trim().length<3||reason.length>400)throw new Error('Cancellation reason is required.');
+    const expense=await Expense.findOneAndUpdate({_id:expenseId,clinicId,status:{$in:['draft','submitted','approved']}},{$set:{status:'cancelled',rejectionReason:reason.trim(),updatedBy:actorId}},{new:true,runValidators:true}).lean();
+    if(!expense)throw new Error('Only unpaid active expenses can be cancelled.');
+    return expense;
   }
 
   // ─── Recurring reminders ──────────────────────────────────────────────────────
