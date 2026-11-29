@@ -18,8 +18,8 @@ describe('Phase 7 API Integration Tests — Accounting, Expenses & Financial Rep
   let testUserId: string;
 
   beforeAll(async () => {
-    if (process.env.NODE_ENV !== 'test' || !process.env.MONGO_URI || !/\/(?:[\w-]*test[\w-]*)(?:\?|$)/i.test(process.env.MONGO_URI)) {
-      throw new Error('Refusing integration tests without NODE_ENV=test and an explicit test database MONGO_URI');
+    if (process.env.NODE_ENV !== 'test' || !process.env.MONGODB_URI || !/\/(?:[\w-]*test[\w-]*)(?:\?|$)/i.test(process.env.MONGODB_URI)) {
+      throw new Error('Refusing integration tests without NODE_ENV=test and an explicit test database MONGODB_URI');
     }
     await connectDatabase();
 
