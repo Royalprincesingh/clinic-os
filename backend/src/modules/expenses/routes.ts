@@ -60,6 +60,7 @@ router.get('/categories/all',authorize([PERMISSIONS.EXPENSES_MANAGE]),asyncHandl
  const categories=await ExpenseCategory.find({clinicId:req.tenantId}).sort({name:1}).lean();
  sendSuccess(res,categories);
 }));
+const reminderFields=z.object({categoryId:z.string().regex(/^[0-9a-fA-F]{24}$/),categoryName:z.string().trim().min(1).max(120),title:z.string().trim().min(2).max(160),expectedAmountPaise:z.number().int().positive().max(10000000000),frequency:z.enum(['weekly','monthly','quarterly','yearly']),dueDay:z.number().int().min(1).max(28),reminderDaysBefore:z.number().int().min(0).max(30),nextDueDate:z.string().datetime({offset:true}),notes:z.string().max(600).optional()});
 // Recurring expense reminders
 router.get(
   '/recurring/due',
@@ -74,11 +75,13 @@ router.get(
 router.post(
   '/recurring',
   authorize([PERMISSIONS.EXPENSES_MANAGE]),
+  validate({body:reminderFields}),
   createRecurringReminderController
 );
 router.patch(
   '/recurring/:id',
   authorize([PERMISSIONS.EXPENSES_MANAGE]),
+  validate({body:reminderFields.omit({categoryId:true,categoryName:true}).partial().extend({isActive:z.boolean().optional()})}),
   updateRecurringReminderController
 );
 router.delete(
