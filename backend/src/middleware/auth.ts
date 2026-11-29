@@ -1,7 +1,9 @@
+import {UserModel} from '../modules/users/model.js';
+import {effectivePermissions} from '../modules/users/permissionPolicy.js';
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import type { AuthenticatedActor, UserRole } from '@clinic-os/shared-types';
-import { getPermissionsForRole, type Permission } from '@clinic-os/permissions';
+import { type Permission } from '@clinic-os/permissions';
 import { config } from '../config/index.js';
 import { cacheGet } from '../config/redis.js';
 import { ErrorCode, UnauthorizedError } from '../shared/errors.js';
@@ -103,10 +105,10 @@ async function verifyAndAttachUser(req: Request, token: string): Promise<void> {
 
   const primaryBranchId = decoded.branchId ?? branchIds[0];
 
-  const permissions =
-    Array.isArray(decoded.permissions) && decoded.permissions.length > 0
-      ? decoded.permissions
-      : [...getPermissionsForRole(decoded.role)];
+  if(!clinicId)throw new UnauthorizedError('Missing clinic identity');
+  const live=await UserModel.findOne({_id:userId,tenantId:clinicId,archivedAt:null,isActive:true}).select('role name email').lean();
+  if(!live||live.role!==decoded.role)throw new UnauthorizedError('Account or role changed. Sign in again.');
+  const permissions=await effectivePermissions(clinicId,live.role);
 
   const authenticatedUser: AuthenticatedUser = {
     userId,
