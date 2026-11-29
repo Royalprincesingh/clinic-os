@@ -204,7 +204,7 @@ export default function PatientFormPage() {
         isEditing ? 'Patient updated' : 'Patient registered',
         `${saved.name} (${saved.uhid || 'Profile saved'})`
       );
-      navigate(`/patients/${saved._id}`);
+      navigate(`/clinic/patients/${saved._id}`);
     } catch (error) {
       setServerError(extractErrorMessage(error, 'Failed to save patient record.'));
     }
@@ -219,7 +219,7 @@ export default function PatientFormPage() {
           <Button
             variant="outline"
             leftIcon={<ArrowLeft className="h-4 w-4" />}
-            onClick={() => navigate('/patients')}
+            onClick={() => navigate('/clinic/patients')}
           >
             Back to Directory
           </Button>
@@ -241,7 +241,7 @@ export default function PatientFormPage() {
                   type="button"
                   size="xs"
                   variant="outline"
-                  onClick={() => navigate(`/patients/${dup._id}`)}
+                  onClick={() => navigate(`/clinic/patients/${dup._id}`)}
                 >
                   <AlertTriangle className="h-3 w-3 text-warning" />
                   {dup.name} ({dup.uhid || dup.mobile})
@@ -460,7 +460,7 @@ export default function PatientFormPage() {
         </Card>
 
         <div className="flex flex-wrap items-center justify-end gap-3">
-          <Button type="button" variant="outline" onClick={() => navigate('/patients')}>
+          <Button type="button" variant="outline" onClick={() => navigate('/clinic/patients')}>
             Cancel
           </Button>
           <Button
