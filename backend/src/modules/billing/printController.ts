@@ -73,7 +73,7 @@ export const generateInvoicePdfController = asyncHandler(async (req: Request, re
 });
 
 export const generatePaymentReceiptPdfController = asyncHandler(async (req: Request, res: Response) => {
-  const receipt = await PaymentReceiptModel.findOne({ _id: req.params.id, clinicId: req.tenantId, branchId: req.branchId, archivedAt: null });
+  const receipt = await PaymentReceiptModel.findOne({ $or:[{_id:req.params.id},{paymentId:req.params.id}], clinicId: req.tenantId, branchId: req.branchId });
   if (!receipt) throw new NotFoundError('Payment receipt');
 
   const clinic = await Clinic.findById(req.tenantId).lean();
