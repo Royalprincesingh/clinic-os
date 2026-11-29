@@ -46,7 +46,7 @@ export const applyAdvanceController = asyncHandler(async (req: Request, res: Res
 });
 
 export const getAdvanceBalanceController = asyncHandler(async (req: Request, res: Response) => {
-  const balance = await paymentsService.getAdvanceBalance(req.tenantId!, req.query.patientId as string);
+  const balance = await paymentsService.getAdvanceBalance(req.tenantId!, req.query.patientId as string, req.branchId!);
   sendSuccess(res, balance);
 });
 
