@@ -1,3 +1,5 @@
+import { amountInWords } from '@clinic-os/utilities';
+import { Clinic } from '../branches/model.js';
 import type { Request, Response } from 'express';
 import { sendSuccess } from '../../shared/response.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
@@ -15,14 +17,16 @@ export const generateInvoicePdfController = asyncHandler(async (req: Request, re
 
   const printSettings = await (globalThis as any).printSettingsCache?.get(`${req.tenantId}:${req.branchId}`) || {};
 
+  const clinic = await Clinic.findById(req.tenantId).lean();
+  if (!clinic) throw new NotFoundError('Clinic profile');
   const pdf = await a5PrintService.generateInvoicePdf({
-    clinicName: 'Clinic OS Medical Center',
-    clinicAddress: 'Main Street, City, State',
-    clinicPhone: '+91 99999 99999',
-    clinicEmail: 'billing@clinic.com',
+    clinicName: clinic.name,
+    clinicAddress: [clinic.address,clinic.city,clinic.state,clinic.postalCode].filter(Boolean).join(', '),
+    clinicPhone: clinic.primaryMobile,
+    clinicEmail: clinic.primaryEmail,
     branchName: 'Main Branch',
     documentType: 'invoice',
-    documentTitle: 'CONSULTATION INVOICE',
+    documentTitle: invoice.invoiceType === 'pharmacy' ? 'PHARMACY INVOICE' : 'CLINIC INVOICE',
     documentNumber: invoice.invoiceNumber,
     documentDate: new Date((invoice as any).createdAt || Date.now()).toLocaleDateString('en-IN'),
     patientName: invoice.patientNameSnapshot,
@@ -52,7 +56,7 @@ export const generateInvoicePdfController = asyncHandler(async (req: Request, re
     grandTotal: invoice.grandTotalPaise / 100,
     paidAmount: invoice.paidAmountPaise / 100,
     balanceDue: invoice.outstandingAmountPaise / 100,
-    amountInWords: require('@clinic-os/utilities').amountInWords(invoice.grandTotalPaise),
+    amountInWords: amountInWords(invoice.grandTotalPaise),
     notes: invoice.notes,
     cancelled: invoice.status === 'cancelled',
     duplicate: false,
@@ -71,11 +75,13 @@ export const generatePaymentReceiptPdfController = asyncHandler(async (req: Requ
   const receipt = await PaymentReceiptModel.findOne({ _id: req.params.id, clinicId: req.tenantId, branchId: req.branchId, archivedAt: null });
   if (!receipt) throw new NotFoundError('Payment receipt');
 
+  const clinic = await Clinic.findById(req.tenantId).lean();
+  if (!clinic) throw new NotFoundError('Clinic profile');
   const pdf = await a5PrintService.generatePaymentReceiptPdf({
-    clinicName: 'Clinic OS Medical Center',
-    clinicAddress: 'Main Street, City, State',
-    clinicPhone: '+91 99999 99999',
-    clinicEmail: 'billing@clinic.com',
+    clinicName: clinic.name,
+    clinicAddress: [clinic.address,clinic.city,clinic.state,clinic.postalCode].filter(Boolean).join(', '),
+    clinicPhone: clinic.primaryMobile,
+    clinicEmail: clinic.primaryEmail,
     branchName: 'Main Branch',
     documentType: 'payment_receipt',
     documentTitle: 'PAYMENT RECEIPT',
@@ -98,7 +104,7 @@ export const generatePaymentReceiptPdfController = asyncHandler(async (req: Requ
     paidAmount: receipt.amountPaise / 100,
     balanceDue: receipt.balanceDueAfterPaise / 100,
     paymentMode: receipt.paymentMethod,
-    amountInWords: require('@clinic-os/utilities').amountInWords(receipt.amountPaise),
+    amountInWords: amountInWords(receipt.amountPaise),
     duplicate: false
   });
 
@@ -114,11 +120,13 @@ export const generateCreditNotePdfController = asyncHandler(async (req: Request,
   const creditNote = await CreditNoteModel.findOne({ _id: req.params.id, clinicId: req.tenantId, branchId: req.branchId, archivedAt: null });
   if (!creditNote) throw new NotFoundError('Credit note');
 
+  const clinic = await Clinic.findById(req.tenantId).lean();
+  if (!clinic) throw new NotFoundError('Clinic profile');
   const pdf = await a5PrintService.generateCreditNotePdf({
-    clinicName: 'Clinic OS Medical Center',
-    clinicAddress: 'Main Street, City, State',
-    clinicPhone: '+91 99999 99999',
-    clinicEmail: 'billing@clinic.com',
+    clinicName: clinic.name,
+    clinicAddress: [clinic.address,clinic.city,clinic.state,clinic.postalCode].filter(Boolean).join(', '),
+    clinicPhone: clinic.primaryMobile,
+    clinicEmail: clinic.primaryEmail,
     branchName: 'Main Branch',
     documentType: 'credit_note',
     documentTitle: 'CREDIT NOTE',
@@ -140,7 +148,7 @@ export const generateCreditNotePdfController = asyncHandler(async (req: Request,
     grandTotal: creditNote.creditAmountPaise / 100,
     paidAmount: 0,
     balanceDue: creditNote.creditAmountPaise / 100,
-    amountInWords: require('@clinic-os/utilities').amountInWords(creditNote.creditAmountPaise),
+    amountInWords: amountInWords(creditNote.creditAmountPaise),
     duplicate: false
   });
 
@@ -156,11 +164,13 @@ export const generateAdvanceReceiptPdfController = asyncHandler(async (req: Requ
   const advance = await PatientAdvanceModel.findOne({ _id: req.params.id, clinicId: req.tenantId, branchId: req.branchId, archivedAt: null });
   if (!advance) throw new NotFoundError('Advance receipt');
 
+  const clinic = await Clinic.findById(req.tenantId).lean();
+  if (!clinic) throw new NotFoundError('Clinic profile');
   const pdf = await a5PrintService.generateAdvanceReceiptPdf({
-    clinicName: 'Clinic OS Medical Center',
-    clinicAddress: 'Main Street, City, State',
-    clinicPhone: '+91 99999 99999',
-    clinicEmail: 'billing@clinic.com',
+    clinicName: clinic.name,
+    clinicAddress: [clinic.address,clinic.city,clinic.state,clinic.postalCode].filter(Boolean).join(', '),
+    clinicPhone: clinic.primaryMobile,
+    clinicEmail: clinic.primaryEmail,
     branchName: 'Main Branch',
     documentType: 'advance_receipt',
     documentTitle: 'ADVANCE RECEIPT',
@@ -182,7 +192,7 @@ export const generateAdvanceReceiptPdfController = asyncHandler(async (req: Requ
     grandTotal: advance.amountReceivedPaise / 100,
     paidAmount: advance.amountReceivedPaise / 100,
     balanceDue: advance.balancePaise / 100,
-    amountInWords: require('@clinic-os/utilities').amountInWords(advance.amountReceivedPaise),
+    amountInWords: amountInWords(advance.amountReceivedPaise),
     duplicate: false
   });
 
