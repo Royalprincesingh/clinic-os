@@ -1,3 +1,5 @@
+import {buildReportXlsx} from './xlsx.js';
+import {a5PrintService} from '../../services/print/a5PrintService.js';
 import { Router } from 'express';
 import { Types } from 'mongoose';
 import { z } from 'zod';
@@ -85,6 +87,15 @@ router.get('/register',asyncHandler(async(req,res)=>{
  }
  if(rows.length>=limit)throw new BadRequestError('More than 5,000 rows. Choose a shorter date range to export all matching records.');
  const totals=columns.map((c,i)=>c.endsWith('(₹)')?rows.reduce((s,r)=>s+Math.round(Number(r[i]??0)*100),0)/100:null);
+ const format=req.query.format;
+ if(format==='xlsx'||format==='pdf'){
+  if(format==='pdf'&&rows.length>1000)throw new BadRequestError('PDF supports up to 1,000 rows. Shorten the date range or export Excel.');
+  const title='Clinic billing — '+kind.replaceAll('_',' ');
+  const period=from+' to '+to+' (IST)';
+  const bytes=format==='xlsx'?buildReportXlsx(columns,rows,totals,title,period):await a5PrintService.generateReportPdf(title,period,columns,rows,totals);
+  res.set({'Content-Type':format==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/pdf','Content-Disposition':'attachment; filename="'+kind+'-'+from+'-'+to+'.'+format+'"','Cache-Control':'private, no-store'});
+  res.send(bytes);return;
+ }
  sendSuccess(res,{columns,rows,totals,kind,from,to});
 }));
 export const reportsRoutes=router;
