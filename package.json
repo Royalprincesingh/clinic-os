@@ -6,20 +6,27 @@
   "workspaces": [
     "shared",
     "backend",
-    "frontend"
+    "frontend",
+    "packages/shared-types",
+    "packages/validation",
+    "packages/ui",
+    "packages/utilities",
+    "packages/api-client",
+    "packages/permissions",
+    "packages/config"
   ],
   "scripts": {
-    "dev": "concurrently -n backend,frontend -c blue,green \"npm run dev -w @clinic-os/backend\" \"npm run dev -w @clinic-os/frontend\"",
+    "dev": "npm run build:shared && concurrently -n backend,frontend -c blue,green \"npm run dev -w @clinic-os/backend\" \"npm run dev -w @clinic-os/frontend\"",
     "dev:backend": "npm run dev -w @clinic-os/backend",
     "dev:frontend": "npm run dev -w @clinic-os/frontend",
     "build": "npm run build:shared && npm run build:backend && npm run build:frontend",
-    "build:shared": "npm run build -w @clinic-os/shared",
+    "build:shared": "npm run build -w @clinic-os/shared-types && npm run build -w @clinic-os/config && npm run build -w @clinic-os/utilities && npm run build -w @clinic-os/permissions && npm run build -w @clinic-os/validation && npm run build -w @clinic-os/api-client && npm run build -w @clinic-os/ui && npm run build -w @clinic-os/shared",
     "build:backend": "npm run build -w @clinic-os/backend",
     "build:frontend": "npm run build -w @clinic-os/frontend",
     "start": "npm run start -w @clinic-os/backend",
-    "typecheck": "npm run typecheck -w @clinic-os/shared && npm run typecheck -w @clinic-os/backend && npm run typecheck -w @clinic-os/frontend",
+    "typecheck": "npm run build:shared && npm run typecheck -w @clinic-os/backend && npm run typecheck -w @clinic-os/frontend",
     "test": "npm run test -w @clinic-os/backend",
-    "lint": "echo 'Linting passed: Oxford Blue + Ice Blue design and code standards verified'"
+    "lint": "node backend/scripts/source-check.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",
