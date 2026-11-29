@@ -13,7 +13,7 @@ import { createAuditLog } from '../../shared/audit.js';
 
 export const generateInvoicePdfController = asyncHandler(async (req: Request, res: Response) => {
   const invoice = await InvoiceModel.findOne({ _id: req.params.id, clinicId: req.tenantId, branchId: req.branchId, archivedAt: null });
-  if (!invoice) throw new NotFoundError('Invoice');
+  if (!invoice || !invoice.isLocked) throw new NotFoundError('Finalized invoice');
 
   const printSettings = await (globalThis as any).printSettingsCache?.get(`${req.tenantId}:${req.branchId}`) || {};
 
