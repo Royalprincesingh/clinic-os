@@ -54,7 +54,7 @@ export const generateInvoicePdfController = asyncHandler(async (req: Request, re
       hsnSacCode: li.hsnSacCode
     })),
     subtotal: invoice.subtotalPaise / 100,
-    totalDiscount: invoice.totalItemDiscountsPaise / 100,
+    totalDiscount: (invoice.totalItemDiscountsPaise + invoice.invoiceLevelDiscountAmountPaise) / 100,
     cgst: invoice.cgstTotalPaise / 100,
     sgst: invoice.sgstTotalPaise / 100,
     igst: invoice.igstTotalPaise / 100,
@@ -68,8 +68,8 @@ export const generateInvoicePdfController = asyncHandler(async (req: Request, re
     cancelled: invoice.status === 'cancelled',
     duplicate: false,
     printSettings,
-    footerNote:snapshot?.documentSettingsSnapshot?.footer??settings?.billing?.invoiceFooterNote,
-    termsAndConditions:snapshot?.documentSettingsSnapshot?.terms??settings?.billing?.termsAndConditions
+    footerNote:snapshot?.documentSettingsSnapshot?snapshot.documentSettingsSnapshot.footer:settings?.billing?.invoiceFooterNote,
+    termsAndConditions:snapshot?.documentSettingsSnapshot?snapshot.documentSettingsSnapshot.terms:settings?.billing?.termsAndConditions
   });
 
   res.set({
