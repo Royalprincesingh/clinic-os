@@ -7,13 +7,13 @@ import { PERMISSIONS } from '@clinic-os/permissions';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { sendSuccess } from '../../shared/response.js';
 import { BadRequestError } from '../../shared/errors.js';
-import { InvoiceModel } from '../billing/model.js';
+import { InvoiceModel, RefundRequestModel, PatientAdvanceModel, CashClosingModel } from '../billing/model.js';
 import { PaymentModel } from '../payments/model.js';
 import { Expense } from '../expenses/model.js';
 
 const router=Router();
 router.use(requireTenantContext,authorize([PERMISSIONS.REPORTS_VIEW]));
-const query=z.object({kind:z.enum(['billing','pharmacy','doctor','dues','gst','payments','expenses']),from:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),to:z.string().regex(/^\d{4}-\d{2}-\d{2}$/)});
+const query=z.object({kind:z.enum(['billing','pharmacy','doctor','dues','gst','payments','expenses','patient','medicine','refunds','discounts','advances','cash_closing','summary','user_collections']),from:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),to:z.string().regex(/^\d{4}-\d{2}-\d{2}$/)});
 router.get('/register',asyncHandler(async(req,res)=>{
  const parsed=query.safeParse(req.query);
  if(!parsed.success)throw new BadRequestError('Choose a valid report and date range');
@@ -25,7 +25,38 @@ router.get('/register',asyncHandler(async(req,res)=>{
  const date={$gte:start,$lte:end};
  const limit=5001;
  let columns:string[]=[], rows:(string|number)[][]=[];
- if(kind==='payments'){
+ if(kind==='refunds'){
+  const docs=await RefundRequestModel.find({...scope,status:'completed',processedAt:date}).sort({processedAt:-1}).limit(limit).lean();
+  columns=['Refund','Patient','Method','Refunded (₹)','Status'];
+  rows=docs.map(d=>[d.refundNumber,d.patientNameSnapshot,d.refundMethod,d.refundAmountPaise/100,d.status]);
+ }else if(kind==='advances'){
+  const docs=await PatientAdvanceModel.find({...scope,receivedAt:date,amountReceivedPaise:{$exists:true}}).sort({receivedAt:-1}).limit(limit).lean();
+  columns=['Advance','Patient','Received date','Received (₹)','Applied to date (₹)','Refunded to date (₹)','Balance now (₹)'];
+  rows=docs.map(d=>[d.advanceNumber,d.patientNameSnapshot,d.receivedAt.toISOString(),d.amountReceivedPaise/100,d.amountAppliedPaise/100,d.amountRefundedPaise/100,d.balancePaise/100]);
+ }else if(kind==='cash_closing'){
+  const docs=await CashClosingModel.find({...scope,closingDate:date}).sort({closingDate:-1}).limit(limit).lean();
+  columns=['Closing','Date','Expected (₹)','Actual (₹)','Difference (₹)','Status'];
+  rows=docs.map(d=>[d.closingNumber,d.closingDate.toISOString(),d.expectedDrawerPaise/100,d.actualDrawerPaise/100,d.discrepancyPaise/100,d.status]);
+ }else if(kind==='user_collections'){
+  const docs=await PaymentModel.aggregate([{$match:{...scope,paymentDate:date,status:{$in:['captured','settled']}}},{$group:{_id:'$receivedBy',count:{$sum:1},amount:{$sum:'$amountPaise'}}},{$lookup:{from:'users',localField:'_id',foreignField:'_id',as:'staff'}},{$sort:{amount:-1}},{$limit:limit}]);
+  columns=['Staff','Payments','Collected (₹)'];
+  rows=docs.map(d=>[d.staff?.[0]?.name??String(d._id??'Unknown'),d.count,d.amount/100]);
+ }else if(kind==='summary'){
+  const [b,p,a,r,e]=await Promise.all([
+   InvoiceModel.aggregate([{$match:{...scope,isLocked:true,status:{$nin:['draft','cancelled']},finalizedAt:date}},{$group:{_id:null,total:{$sum:'$grandTotalPaise'}}}]),
+   PaymentModel.aggregate([{$match:{...scope,paymentDate:date,status:{$in:['captured','settled']}}},{$group:{_id:null,total:{$sum:'$amountPaise'}}}]),
+   PatientAdvanceModel.aggregate([{$match:{...scope,receivedAt:date}},{$group:{_id:null,total:{$sum:'$amountReceivedPaise'}}}]),
+   RefundRequestModel.aggregate([{$match:{...scope,status:'completed',processedAt:date}},{$group:{_id:null,total:{$sum:'$refundAmountPaise'}}}]),
+   Expense.aggregate([{$match:{...scope,status:'paid',paidAt:date}},{$group:{_id:null,total:{$sum:'$totalAmountPaise'}}}])
+  ]);
+  const n=(x:any[])=>Number(x[0]?.total??0)/100;
+  columns=['Metric','Amount'];
+  rows=[['Gross billed',n(b)],['Incoming recorded payments (includes advances)',n(p)],['Advance receipts (subset, not extra income)',n(a)],['Recorded invoice refunds paid',n(r)],['Expense payments',n(e)],['Recorded payment movement (not profit; excludes unrecorded movements)',n(p)-n(r)-n(e)]];
+ }else if(kind==='medicine'){
+  const docs=await InvoiceModel.aggregate([{$match:{...scope,isLocked:true,status:{$nin:['draft','cancelled']},finalizedAt:date,invoiceType:'pharmacy'}},{$unwind:'$lineItems'},{$match:{'lineItems.itemType':'medicine'}},{$group:{_id:{medicine:'$lineItems.medicineId',name:'$lineItems.description'},qty:{$sum:'$lineItems.quantity'},gross:{$sum:'$lineItems.netAmountPaise'}}},{$sort:{gross:-1}},{$limit:limit}]);
+  columns=['Medicine','Gross units billed','Gross line sales (₹)'];
+  rows=docs.map(d=>[d._id.name,d.qty,d.gross/100]);
+ }else if(kind==='payments'){
   const docs=await PaymentModel.find({...scope,paymentDate:date,status:{$in:['captured','settled']}}).sort({paymentDate:-1}).limit(limit).lean();
   columns=['Payment number','Date','Method','Amount (₹)','Invoice ID'];
   rows=docs.map(d=>[d.paymentNumber,d.paymentDate.toISOString(),d.paymentMethod,d.amountPaise/100,String(d.invoiceId??'')]);
@@ -38,8 +69,13 @@ router.get('/register',asyncHandler(async(req,res)=>{
   if(kind==='pharmacy')filter.invoiceType='pharmacy';
   if(kind==='doctor')filter.doctorId={$exists:true,$ne:null};
   if(kind==='dues')filter.outstandingAmountPaise={$gt:0};
+  if(kind==='discounts')filter.$or=[{totalItemDiscountsPaise:{$gt:0}},{invoiceLevelDiscountAmountPaise:{$gt:0}}];
+  if(kind==='patient'){if(typeof req.query.patientId!=='string'||!Types.ObjectId.isValid(req.query.patientId))throw new BadRequestError('Select a patient for their statement');filter.patientId=new Types.ObjectId(req.query.patientId);}
   const docs=await InvoiceModel.find(filter).sort({finalizedAt:-1}).limit(limit).lean();
-  if(kind==='gst'){
+  if(kind==='discounts'){
+   columns=['Invoice','Patient','Item discounts (₹)','Invoice discount (₹)','Billed (₹)'];
+   rows=docs.map(d=>[d.invoiceNumber,d.patientNameSnapshot,d.totalItemDiscountsPaise/100,d.invoiceLevelDiscountAmountPaise/100,d.grandTotalPaise/100]);
+  }else if(kind==='gst'){
    columns=['Invoice','Date','Taxable value (₹)','CGST (₹)','SGST (₹)','IGST (₹)','GST (₹)','Invoice total (₹)','Credit note amount (₹)'];
    rows=docs.map(d=>[d.invoiceNumber,d.finalizedAt?.toISOString()??'',d.taxableTotalPaise/100,d.cgstTotalPaise/100,d.sgstTotalPaise/100,d.igstTotalPaise/100,d.taxTotalPaise/100,d.grandTotalPaise/100,d.creditNoteAmountPaise/100]);
   }else{
