@@ -33,7 +33,7 @@ const CATEGORIES = [
   { value: 'consultation', label: 'Consultation' },
   { value: 'procedure', label: 'Procedure' },
   { value: 'therapy', label: 'Therapy' },
-  { value: 'nursing', label: 'Nursing & Care' },
+  { value: 'other', label: 'Nursing & Care' },
   { value: 'other', label: 'Other Service' }
 ];
 
@@ -47,7 +47,7 @@ export default function ServicesPage() {
   // Form State
   const [code, setCode] = React.useState('');
   const [name, setName] = React.useState('');
-  const [category, setCategory] = React.useState<'consultation' | 'procedure' | 'therapy' | 'nursing' | 'other'>('consultation');
+  const [category, setCategory] = React.useState<'consultation' | 'procedure' | 'therapy' | 'dressing' | 'other'>('consultation');
   const [price, setPrice] = React.useState<number | ''>(500);
   const [taxPercent, setTaxPercent] = React.useState<number | ''>(0);
   const [durationMinutes, setDurationMinutes] = React.useState<number>(15);
