@@ -96,6 +96,8 @@ export const useAuthStore = create<AuthState>()(
       },
 
       clearSession: () => {
+        localStorage.removeItem('clinic-os-token');
+        localStorage.removeItem('clinic-os-user');
         set({
           user: null,
           accessToken: null,
