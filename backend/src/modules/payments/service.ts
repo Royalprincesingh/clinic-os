@@ -209,8 +209,10 @@ export class PaymentsService {
     cashSessionId?: string;
     expiresAt?: Date;
   }, actorId?: string) {
+    if(!actorId||!Types.ObjectId.isValid(actorId)||!Types.ObjectId.isValid(input.patientId)||!Number.isSafeInteger(input.amountReceivedPaise)||input.amountReceivedPaise<=0||!['cash','upi','card','bank_transfer'].includes(input.paymentMethod)|| (input.paymentMethod!=='cash'&&!input.transactionReference?.trim()))throw new BadRequestError('Invalid advance receipt details');
+    if(input.transactionReference&&await PaymentModel.exists({clinicId,referenceNumber:input.transactionReference,status:{$in:['captured','settled']}}))throw new BadRequestError('Payment reference already recorded');
     const Patient = mongoose.models.Patient as any;
-    const patient = await Patient.findOne({ _id: input.patientId, clinicId, archivedAt: null }).lean();
+    const patient = await Patient.findOne({ _id: input.patientId, clinicId:{$in:[clinicId,new Types.ObjectId(clinicId)]}, archivedAt: null }).lean();
     if (!patient) throw new NotFoundError('Patient');
 
     const session = await mongoose.startSession();
@@ -286,18 +288,13 @@ export class PaymentsService {
     invoiceId: string;
     amountAllocatedPaise: number;
   }, actorId?: string) {
-    const advance = await PatientAdvanceModel.findOne({ _id: input.advanceId, clinicId, branchId, archivedAt: null });
-    if (!advance) throw new NotFoundError('Advance');
-    if (advance.balancePaise < input.amountAllocatedPaise) {
-      throw new BadRequestError('Insufficient advance balance');
-    }
-
-    const invoice = await InvoiceModel.findOne({ _id: input.invoiceId, clinicId, branchId, archivedAt: null });
-    if (!invoice) throw new NotFoundError('Invoice');
-
-    const session = await mongoose.startSession();
-    session.startTransaction();
-    try {
+    if(!Number.isSafeInteger(input.amountAllocatedPaise)||input.amountAllocatedPaise<=0)throw new BadRequestError('Enter a positive amount in paise');
+    const session=await mongoose.startSession();session.startTransaction();
+    try{
+      const advance=await PatientAdvanceModel.findOne({_id:input.advanceId,clinicId,branchId,status:{$in:['active','partially_applied']},$or:[{expiresAt:null},{expiresAt:{$gt:new Date()}}]}).session(session);
+      const invoice=await InvoiceModel.findOne({_id:input.invoiceId,clinicId,branchId,isLocked:true,status:{$in:['unpaid','partially_paid']}}).session(session);
+      if(!advance||!invoice||String(advance.patientId)!==String(invoice.patientId))throw new BadRequestError('Advance and outstanding invoice must belong to the same patient');
+      if(input.amountAllocatedPaise>advance.balancePaise||input.amountAllocatedPaise>invoice.outstandingAmountPaise)throw new BadRequestError('Amount exceeds advance balance or invoice due');
       await AdvanceAllocationModel.create([{
         clinicId: new Types.ObjectId(clinicId),
         branchId: new Types.ObjectId(branchId),
@@ -313,7 +310,7 @@ export class PaymentsService {
       await advance.save({ session });
 
       invoice.advanceAppliedPaise += input.amountAllocatedPaise;
-      invoice.outstandingAmountPaise = Math.max(0, invoice.grandTotalPaise - invoice.paidAmountPaise - invoice.advanceAppliedPaise);
+      invoice.outstandingAmountPaise -= input.amountAllocatedPaise;
       invoice.paymentStatus = invoice.outstandingAmountPaise === 0 ? 'successful' : 'pending';
       invoice.status = invoice.outstandingAmountPaise === 0 ? 'paid' : 'partially_paid';
       await invoice.save({ session });
@@ -487,43 +484,22 @@ export class PaymentsService {
     taxAdjustmentPaise?: number;
     reason: string;
   }, actorId?: string) {
-    const invoice = await InvoiceModel.findOne({ _id: input.originalInvoiceId, clinicId, branchId, archivedAt: null });
-    if (!invoice) throw new NotFoundError('Invoice');
-
-    const creditNote = await CreditNoteModel.create({
-      clinicId: new Types.ObjectId(clinicId),
-      branchId: new Types.ObjectId(branchId),
-      creditNoteNumber: '',
-      originalInvoiceId: new Types.ObjectId(input.originalInvoiceId),
-      patientId: new Types.ObjectId(input.patientId),
-      patientNameSnapshot: invoice.patientNameSnapshot,
-      patientUhidSnapshot: invoice.patientUhidSnapshot,
-      creditAmountPaise: input.creditAmountPaise,
-      taxAdjustmentPaise: input.taxAdjustmentPaise || 0,
-      reason: input.reason,
-      requestedBy: new Types.ObjectId(actorId || 'system'),
-      status: 'issued',
-      notes: input.reason,
-      createdBy: actorId ? new Types.ObjectId(actorId) : undefined
-    });
-
-    invoice.creditNoteAmountPaise += input.creditAmountPaise;
-    invoice.outstandingAmountPaise = Math.max(0, invoice.grandTotalPaise - invoice.paidAmountPaise - invoice.advanceAppliedPaise - invoice.creditNoteAmountPaise);
-    await invoice.save();
-
-    await createAuditLog({
-      clinicId, branchId, actorId,
-      module: 'billing',
-      resourceType: 'credit_note',
-      resourceId: creditNote._id,
-      resourceIdentifier: creditNote.creditNoteNumber,
-      action: 'create',
-      summary: `Credit note issued: ₹${input.creditAmountPaise / 100} against invoice ${invoice.invoiceNumber}`,
-      newSnapshot: { creditAmountPaise: input.creditAmountPaise },
-      severity: 'info'
-    });
-
-    return creditNote;
+    if(!actorId||!Types.ObjectId.isValid(actorId)||!Number.isSafeInteger(input.creditAmountPaise)||input.creditAmountPaise<=0||typeof input.reason!=='string'||input.reason.trim().length<3||input.reason.length>500||(input.taxAdjustmentPaise??0)!==0)throw new BadRequestError('Invalid credit note details');
+    const session=await mongoose.startSession();
+    try{
+      let result;
+      await session.withTransaction(async()=>{
+        const invoice=await InvoiceModel.findOne({_id:input.originalInvoiceId,clinicId,branchId,patientId:input.patientId,isLocked:true,status:{$in:['unpaid','partially_paid']}}).session(session);
+        if(!invoice||invoice.taxTotalPaise!==0||input.creditAmountPaise>invoice.outstandingAmountPaise)throw new BadRequestError('Only outstanding non-taxable balances can be adjusted here; taxable and paid invoices require verified credit/refund handling');
+        const [note]=await CreditNoteModel.create([{clinicId,branchId,creditNoteNumber:'CN-'+new Types.ObjectId().toHexString().toUpperCase(),originalInvoiceId:invoice._id,patientId:invoice.patientId,patientNameSnapshot:invoice.patientNameSnapshot,patientUhidSnapshot:invoice.patientUhidSnapshot,creditAmountPaise:input.creditAmountPaise,taxAdjustmentPaise:0,reason:input.reason.trim(),requestedBy:actorId,status:'issued'}],{session});
+        invoice.creditNoteAmountPaise+=input.creditAmountPaise;
+        invoice.outstandingAmountPaise-=input.creditAmountPaise;
+        invoice.status=invoice.outstandingAmountPaise===0?'adjusted':invoice.status;
+        invoice.paymentStatus=invoice.outstandingAmountPaise===0?'successful':'pending';
+        await invoice.save({session});result=note;
+      });
+      return result;
+    }finally{await session.endSession();}
   }
 
   async listCreditNotes(clinicId: string, branchId: string, pagination: PaginationParams) {
