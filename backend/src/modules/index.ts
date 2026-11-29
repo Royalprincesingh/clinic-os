@@ -1,3 +1,4 @@
+import {notificationsRoutes} from './notifications/routes.js';
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth.js';
 import { auditLogsRoutes } from './audit-logs/routes.js';
@@ -33,32 +34,4 @@ apiRouter.use('/settings', settingsRoutes);
 apiRouter.use('/audit-logs', auditLogsRoutes);
 apiRouter.use('/dashboard', dashboardRoutes);
 
-import { expensesService } from './expenses/service.js';
-
-const notificationsRouter = Router();
-notificationsRouter.get('/', async (req: any, res) => {
-  try {
-    const tenantId = req.tenantId;
-    const notifications: any[] = [];
-    if (tenantId) {
-      const dueReminders = await expensesService.getDueRecurringReminders(tenantId);
-      for (const rem of dueReminders) {
-        notifications.push({
-          id: `rem-${rem._id}`,
-          title: `Expense Due: ${rem.title}`,
-          message: `${rem.categoryName} • ₹${Math.round(rem.expectedAmountPaise / 100).toLocaleString('en-IN')} due ${new Date(rem.nextDueDate).toLocaleDateString('en-IN')}`,
-          type: 'warning',
-          read: false,
-          createdAt: rem.createdAt
-        });
-      }
-    }
-    res.json({ success: true, data: notifications });
-  } catch {
-    res.json({ success: true, data: [] });
-  }
-});
-notificationsRouter.patch('/:id/read', (_req, res) => {
-  res.json({ success: true, data: { read: true } });
-});
-apiRouter.use('/notifications', notificationsRouter);
+apiRouter.use('/notifications',notificationsRoutes);
