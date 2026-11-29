@@ -159,8 +159,15 @@ export class BillingService {
   // Create draft invoice
   // ============================================================================
   async createDraftInvoice(clinicId: string, branchId: string, input: any, actorId?: string) {
-    const patient = await PatientModel.findOne({ _id: input.patientId, clinicId, archivedAt: null }).lean();
+    if(!actorId||!Types.ObjectId.isValid(actorId))throw new ForbiddenError('Authenticated billing user required');
+    if(!Array.isArray(input.items)||!input.items.length||!Types.ObjectId.isValid(input.patientId))throw new BadRequestError('Select patient and billing items');
+    const kind=input.invoiceType||'consultation';
+    if(!['consultation','follow_up','procedure','service','pharmacy'].includes(kind))throw new BadRequestError('Unsupported bill type');
+    if(input.items.some((i:any)=>(i.itemType==='medicine')!==(kind==='pharmacy')))throw new BadRequestError('Create separate clinic and pharmacy invoices');
+    const patient = await PatientModel.findOne({ _id: input.patientId, clinicId:{$in:[clinicId,new Types.ObjectId(clinicId)]}, archivedAt: null }).lean();
     if (!patient) throw new NotFoundError('Patient');
+    const doctor=input.doctorId?await DoctorModel.findOne({_id:input.doctorId,clinicId:{$in:[clinicId,new Types.ObjectId(clinicId)]},status:'active'}).lean():null;
+    if(input.doctorId&&!doctor)throw new NotFoundError('Active doctor');
 
     const invoiceNumber = await this.generateInvoiceNumber(clinicId, branchId, {
       entityType: 'invoice',
@@ -206,7 +213,7 @@ export class BillingService {
       patientGenderSnapshot: patient.gender,
       patientMobileSnapshot: patient.mobile || '',
       doctorId: input.doctorId ? new Types.ObjectId(input.doctorId) : undefined,
-      doctorNameSnapshot: input.doctorNameSnapshot || '',
+      doctorNameSnapshot: doctor?.name || '',
       visitId: input.visitId ? new Types.ObjectId(input.visitId) : undefined,
       appointmentId: input.appointmentId ? new Types.ObjectId(input.appointmentId) : undefined,
       opdTokenId: input.opdTokenId ? new Types.ObjectId(input.opdTokenId) : undefined,
@@ -269,14 +276,11 @@ export class BillingService {
   // Finalize invoice (lock, create snapshot, post journal entries)
   // ============================================================================
   async finalizeInvoice(clinicId: string, branchId: string, invoiceId: string, actorId?: string) {
-    const invoice = await InvoiceModel.findOne({ _id: invoiceId, clinicId, branchId, archivedAt: null });
-    if (!invoice) throw new NotFoundError('Invoice');
-    if (invoice.isLocked) throw new ConflictError('This invoice has already been finalized');
-    if (invoice.status === 'cancelled') throw new BadRequestError('Cannot finalize a cancelled invoice');
-
-    const session = await mongoose.startSession();
+    const session=await mongoose.startSession();
     session.startTransaction();
-    try {
+    try{
+      const invoice=await InvoiceModel.findOne({_id:invoiceId,clinicId,branchId,status:'draft',isLocked:false}).session(session);
+      if(!invoice)throw new ConflictError('Invoice not found or already finalized');
       invoice.isLocked = true;
       invoice.status = invoice.grandTotalPaise === 0 ? 'paid' : 'unpaid';
       invoice.paymentStatus = invoice.grandTotalPaise === 0 ? 'successful' : 'pending';
@@ -293,11 +297,7 @@ export class BillingService {
         snapshotData: invoice.toObject()
       }], { session });
 
-      // Post journal entry
-      await this.postInvoiceJournalEntry(clinicId, branchId, invoice, actorId, session);
-
-      // Update doctor revenue
-      await this.updateDoctorRevenue(clinicId, branchId, invoice, actorId, session);
+      // Billing-only scope: invoice and immutable snapshot are authoritative; do not post synthetic ledger or commission entries.
 
       await session.commitTransaction();
       return invoice;
@@ -315,7 +315,8 @@ export class BillingService {
   async cancelInvoice(clinicId: string, branchId: string, invoiceId: string, reason: string, actorId?: string, approvedBy?: string) {
     const invoice = await InvoiceModel.findOne({ _id: invoiceId, clinicId, branchId, archivedAt: null });
     if (!invoice) throw new NotFoundError('Invoice');
-    if (invoice.isLocked && invoice.status === 'paid') {
+    if (invoice.status === 'cancelled') throw new ConflictError('Invoice already cancelled');
+    if (invoice.paidAmountPaise > 0 || invoice.advanceAppliedPaise > 0) {
       throw new BadRequestError('This invoice cannot be cancelled until the refund workflow is completed');
     }
 
