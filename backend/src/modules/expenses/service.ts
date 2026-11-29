@@ -353,8 +353,7 @@ export class ExpensesService {
   async recordExpensePayment(clinicId: string, expenseId: string, input: { paymentReference?: string; paymentMethod?: string; notes?: string }, actorId?: string) {
     const expense = await Expense.findOne({ _id: expenseId, clinicId });
     if (!expense) throw new Error('Expense not found.');
-    if (expense.status === 'paid') throw new Error('Expense is already paid.');
-    if (expense.status === 'cancelled') throw new Error('Cannot pay a cancelled expense.');
+    if(expense.status!=='approved')throw new Error('Only approved expenses can be paid.');
 
     expense.status = 'paid';
     expense.paidAt = new Date();
@@ -371,7 +370,8 @@ export class ExpensesService {
   async cancelExpense(clinicId: string, expenseId: string, reason: string, actorId?: string) {
     const expense = await Expense.findOne({ _id: expenseId, clinicId });
     if (!expense) throw new Error('Expense not found.');
-    if (expense.status === 'paid') throw new Error('Cannot cancel a paid expense.');
+    if (!['draft','submitted','approved'].includes(expense.status)) throw new Error('Only unpaid active expenses can be cancelled.');
+    if(typeof reason!=='string'||reason.trim().length<3)throw new Error('Cancellation reason is required.');
 
     expense.status = 'cancelled';
     expense.rejectionReason = reason.trim();
