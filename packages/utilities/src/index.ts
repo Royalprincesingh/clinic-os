@@ -509,35 +509,20 @@ export function calculateLineItem(inputs: MoneyCalculationInputs): MoneyCalculat
     discountAmountPaise = Math.min(discountAmountPaise, grossAmountPaise);
   }
 
-  const taxableAmountPaise = Math.max(0, grossAmountPaise - discountAmountPaise);
+  const discountedPricePaise = Math.max(0, grossAmountPaise - discountAmountPaise);
   const isTaxInclusive = inputs.isTaxInclusive ?? false;
   const taxRateBps = Math.max(0, Math.round(inputs.taxRateBps ?? 0));
   const cgstRateBps = Math.max(0, Math.round(inputs.cgstRateBps ?? 0));
   const sgstRateBps = Math.max(0, Math.round(inputs.sgstRateBps ?? 0));
   const igstRateBps = Math.max(0, Math.round(inputs.igstRateBps ?? 0));
-
-  let cgstAmountPaise = 0;
-  let sgstAmountPaise = 0;
-  let igstAmountPaise = 0;
-  let taxAmountPaise = 0;
-
-  if (taxRateBps > 0) {
-    if (isTaxInclusive) {
-      taxAmountPaise = Math.round((taxableAmountPaise * taxRateBps) / (10000 + taxRateBps));
-    } else {
-      taxAmountPaise = Math.round((taxableAmountPaise * taxRateBps) / 10000);
-    }
-    if (cgstRateBps > 0 || sgstRateBps > 0) {
-      cgstAmountPaise = Math.round((taxableAmountPaise * cgstRateBps) / 10000);
-      sgstAmountPaise = Math.round((taxableAmountPaise * sgstRateBps) / 10000);
-      taxAmountPaise = cgstAmountPaise + sgstAmountPaise;
-    }
-    if (igstRateBps > 0) {
-      igstAmountPaise = Math.round((taxableAmountPaise * igstRateBps) / 10000);
-      taxAmountPaise = igstAmountPaise;
-    }
+  const taxAmountPaise = Math.round(discountedPricePaise * taxRateBps / (isTaxInclusive ? 10000 + taxRateBps : 10000));
+  const taxableAmountPaise = isTaxInclusive ? discountedPricePaise - taxAmountPaise : discountedPricePaise;
+  let cgstAmountPaise = 0, sgstAmountPaise = 0, igstAmountPaise = 0;
+  if (igstRateBps > 0) igstAmountPaise = taxAmountPaise;
+  else if (cgstRateBps + sgstRateBps > 0) {
+    cgstAmountPaise = Math.round(taxAmountPaise * cgstRateBps / (cgstRateBps + sgstRateBps));
+    sgstAmountPaise = taxAmountPaise - cgstAmountPaise;
   }
-
   const netAmountPaise = taxableAmountPaise + taxAmountPaise;
 
   return {
