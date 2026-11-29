@@ -1,3 +1,4 @@
+import {requirePaymentMethods} from '../settings/billingConfig.js';
 import { NotFoundError, BadRequestError } from '../../shared/errors.js';
 import { buildPaginationMeta, type PaginationParams } from '../../shared/pagination.js';
 import { generatePaymentNumber, generateInvoiceNumber } from '../../shared/numbering.js';
@@ -37,6 +38,7 @@ export class PaymentsService {
     if (!Array.isArray(input.payments) || !input.payments.length || input.payments.some(p => !Number.isFinite(p.amount) || p.amount <= 0 || Math.abs(p.amount*100-Math.round(p.amount*100)) > 0.000001)) throw new BadRequestError('Invalid payment amount');
     if(input.payments.length>8)throw new BadRequestError('Maximum 8 payment parts');
     if(!actorId||!Types.ObjectId.isValid(actorId))throw new BadRequestError('Authenticated cashier required');
+    await requirePaymentMethods(clinicId,input.payments.map(p=>p.method));
     const totalAmount = input.payments.reduce((sum, p) => sum + Math.round(p.amount*100), 0)/100;
 
     const session = await mongoose.startSession();
@@ -126,6 +128,7 @@ export class PaymentsService {
   }, actorId?: string) {
     if(!Number.isFinite(input.amount)||input.amount<=0||Math.abs(input.amount*100-Math.round(input.amount*100))>0.000001)throw new BadRequestError('Invalid payment amount');
     if(!Array.isArray(input.invoiceIds)||!input.invoiceIds.length||new Set(input.invoiceIds).size!==input.invoiceIds.length)throw new BadRequestError('Select unique outstanding invoices');
+    await requirePaymentMethods(clinicId,[input.method]);
     if(input.invoiceIds.length===1)return this.recordPayment(clinicId,branchId,{invoiceId:input.invoiceIds[0]!,patientId:input.patientId,amount:input.amount,method:input.method,transactionReference:input.transactionReference,notes:input.notes,cashSessionId:input.cashSessionId},actorId);
     if(!['cash','upi','card','bank_transfer'].includes(input.method)|| (input.method!=='cash'&&!input.transactionReference?.trim()))throw new BadRequestError('Invalid payment method or missing reference');
     const totalAmount = Math.round(input.amount * 100);
@@ -211,6 +214,7 @@ export class PaymentsService {
   }, actorId?: string) {
     if(!actorId||!Types.ObjectId.isValid(actorId)||!Types.ObjectId.isValid(input.patientId)||!Number.isSafeInteger(input.amountReceivedPaise)||input.amountReceivedPaise<=0||!['cash','upi','card','bank_transfer'].includes(input.paymentMethod)|| (input.paymentMethod!=='cash'&&!input.transactionReference?.trim()))throw new BadRequestError('Invalid advance receipt details');
     if(input.transactionReference&&await PaymentModel.exists({clinicId,referenceNumber:input.transactionReference,status:{$in:['captured','settled']}}))throw new BadRequestError('Payment reference already recorded');
+    await requirePaymentMethods(clinicId,[input.paymentMethod]);
     const Patient = mongoose.models.Patient as any;
     const patient = await Patient.findOne({ _id: input.patientId, clinicId:{$in:[clinicId,new Types.ObjectId(clinicId)]}, archivedAt: null }).lean();
     if (!patient) throw new NotFoundError('Patient');
