@@ -2,7 +2,7 @@ import {useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {request} from '@/api';
 type Register={columns:string[];rows:(string|number)[][];totals:(number|null)[]};
-const date=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const date=()=>new Date(Date.now()+330*60000).toISOString().slice(0,10);
 const kinds=[['billing','Billing'],['pharmacy','Pharmacy invoices'],['doctor','Doctor billing'],['dues','Outstanding invoices'],['gst','GST invoice register'],['payments','Payment collection'],['expenses','Expenses']];
 const escapeCsv=(v:string|number)=>{const s=String(v);return '"'+(typeof v==='string'&&/^[\s]*[=+@-]/.test(s)?"'"+s:s).replaceAll('"','""')+'"';};
 export default function ReportsHubPage(){
