@@ -1,3 +1,5 @@
+import { Medicine } from '../inventory/model.js';
+import { Clinic } from '../branches/model.js';
 import { NotFoundError, BadRequestError, ConflictError, ForbiddenError } from '../../shared/errors.js';
 import { buildPaginationMeta, type PaginationParams } from '../../shared/pagination.js';
 import { generateInvoiceNumber as utilGenerateInvoiceNumber } from '@clinic-os/utilities';
@@ -26,32 +28,11 @@ export class BillingService {
   // ============================================================================
   async generateInvoiceNumber(clinicId: string, branchId?: string, options?: { entityType?: string; prefix?: string; financialYear?: string; padding?: number }): Promise<string> {
     const entityType = options?.entityType ?? 'invoice';
-    const seq = await InvoiceSequenceModel.findOne({ clinicId, branchId: branchId ?? null, entityType, isActive: true });
-    if (!seq) {
-      // Create default sequence
-      const newSeq = await InvoiceSequenceModel.create({
-        clinicId, branchId: branchId ?? null, entityType,
-        prefix: options?.prefix ?? 'INV',
-        suffix: '',
-        separator: '-',
-        paddingLength: options?.padding ?? 5,
-        resetPolicy: 'financial_year',
-        currentValue: 0,
-        lastResetKey: '',
-        isActive: true,
-        createdBy: new Types.ObjectId(),
-        updatedBy: new Types.ObjectId()
-      });
-      const fy = options?.financialYear ?? dayjs().month() >= 3 ? `${dayjs().year()}-${String(dayjs().year() + 1).slice(-2)}` : `${dayjs().year() - 1}-${String(dayjs().year()).slice(-2)}`;
-      return utilGenerateInvoiceNumber(1, { prefix: newSeq.prefix, financialYear: fy, padding: newSeq.paddingLength });
-    }
-    const updated = await InvoiceSequenceModel.findOneAndUpdate(
-      { _id: seq._id },
-      { $inc: { currentValue: 1 } },
-      { new: true }
-    );
-    const fy = options?.financialYear ?? dayjs().month() >= 3 ? `${dayjs().year()}-${String(dayjs().year() + 1).slice(-2)}` : `${dayjs().year() - 1}-${String(dayjs().year()).slice(-2)}`;
-    return utilGenerateInvoiceNumber(updated!.currentValue, { prefix: seq.prefix, financialYear: fy, padding: seq.paddingLength });
+    const filter={clinicId,branchId:branchId??null,entityType};
+    const sequence=await InvoiceSequenceModel.findOneAndUpdate(filter,{$inc:{currentValue:1},$setOnInsert:{prefix:options?.prefix??'INV',suffix:'',separator:'-',paddingLength:options?.padding??5,resetPolicy:'never',isActive:true}},{upsert:true,new:true,setDefaultsOnInsert:false,runValidators:true});
+    if(!sequence||!sequence.isActive)throw new ConflictError('Invoice sequence disabled');
+    const fy=options?.financialYear??(dayjs().month()>=3?`${dayjs().year()}-${String(dayjs().year()+1).slice(-2)}`:`${dayjs().year()-1}-${String(dayjs().year()).slice(-2)}`);
+    return utilGenerateInvoiceNumber(sequence.currentValue,{prefix:sequence.prefix,financialYear:fy,padding:sequence.paddingLength});
   }
 
   // ============================================================================
@@ -60,6 +41,7 @@ export class BillingService {
   async calculateInvoice(clinicId: string, branchId: string, input: {
     items: Array<{
       serviceId?: string;
+      medicineId?: string;
       itemType: string;
       description: string;
       quantity: number;
@@ -79,7 +61,37 @@ export class BillingService {
     roundOffPaise?: number;
   }) {
     const lineItems: any[] = [];
+    if (!Array.isArray(input.items) || input.items.length === 0 || input.items.length > 100) throw new BadRequestError('Add between 1 and 100 billing items');
+    if (input.invoiceLevelDiscountValue != null && (!Number.isSafeInteger(input.invoiceLevelDiscountValue) || input.invoiceLevelDiscountValue < 0)) throw new BadRequestError('Invalid discount');
     for (const item of input.items) {
+      if (!Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > 10000 || !Number.isSafeInteger(item.unitPricePaise) || item.unitPricePaise < 0) throw new BadRequestError('Invalid quantity or price');
+      if (item.itemType === 'medicine') {
+        if (!item.medicineId || !Types.ObjectId.isValid(item.medicineId)) throw new BadRequestError('Select a medicine from the catalogue');
+        const medicine=await Medicine.findOne({_id:item.medicineId,clinicId,status:'active'}).lean();
+        if(!medicine)throw new NotFoundError('Active medicine');
+        if(medicine.prescriptionRequired || !['OTC','Consumable'].includes(medicine.regulatorySchedule)) throw new BadRequestError('Prescription-controlled sales are not enabled');
+        item.description=medicine.name;
+        item.unitPricePaise=medicine.defaultSellingPricePaise;
+        item.taxRateBps=Math.round(medicine.gstRatePercent*100);
+        item.isTaxInclusive=true;
+        item.hsnSacCode=medicine.hsnCode;
+      } else if (item.serviceId) {
+        const service=await ServiceModel.findOne({_id:item.serviceId,clinicId,isActive:true,$or:[{branchId},{branchId:null}]}).lean();
+        if(!service)throw new NotFoundError('Active service');
+        item.description=service.name;
+        item.unitPricePaise=service.basePricePaise;
+        item.taxRateBps=service.taxRateBps;
+        item.isTaxInclusive=service.isTaxInclusive;
+        item.hsnSacCode=service.sacHsnCode;
+      } else throw new BadRequestError('Select a valid service or medicine');
+      const rate=item.taxRateBps??0;
+      const cgst=item.cgstRateBps??0,sgst=item.sgstRateBps??0,igst=item.igstRateBps??0;
+      if (![rate,cgst,sgst,igst].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=10000) || cgst+sgst+igst!==rate || (igst>0&&(cgst>0||sgst>0)) || cgst!==sgst) throw new BadRequestError('Select a valid GST breakdown');
+      if(rate>0){
+        const clinic=await Clinic.findById(clinicId).select('gstin').lean();
+        if(!clinic?.gstin)throw new BadRequestError('Configure verified clinic GST registration before taxable billing');
+        if((input.invoiceLevelDiscountValue??0)>0)throw new BadRequestError('Invoice-level discount on taxable items is not enabled until tax allocation is verified');
+      }
       const calc = calculateLineItem({
         quantity: item.quantity,
         unitPricePaise: item.unitPricePaise,
@@ -94,8 +106,18 @@ export class BillingService {
       lineItems.push({
         ...calc,
         serviceId: item.serviceId ? new Types.ObjectId(item.serviceId) : undefined,
+        medicineId: item.medicineId ? new Types.ObjectId(item.medicineId) : undefined,
         doctorId: item.doctorId ? new Types.ObjectId(item.doctorId) : undefined,
         description: item.description,
+        quantity: item.quantity,
+        unitPricePaise: item.unitPricePaise,
+        discountType: item.discountType ?? 'none',
+        discountValue: item.discountValue ?? 0,
+        taxRateBps: item.taxRateBps ?? 0,
+        cgstRateBps: item.cgstRateBps ?? 0,
+        sgstRateBps: item.sgstRateBps ?? 0,
+        igstRateBps: item.igstRateBps ?? 0,
+        isTaxInclusive: item.isTaxInclusive ?? false,
         hsnSacCode: item.hsnSacCode,
         itemType: item.itemType
       });
@@ -116,8 +138,15 @@ export class BillingService {
   // Create draft invoice
   // ============================================================================
   async createDraftInvoice(clinicId: string, branchId: string, input: any, actorId?: string) {
-    const patient = await PatientModel.findOne({ _id: input.patientId, clinicId, archivedAt: null }).lean();
+    if(!actorId||!Types.ObjectId.isValid(actorId))throw new ForbiddenError('Authenticated billing user required');
+    if(!Array.isArray(input.items)||!input.items.length||!Types.ObjectId.isValid(input.patientId))throw new BadRequestError('Select patient and billing items');
+    const kind=input.invoiceType||'consultation';
+    if(!['consultation','follow_up','procedure','service','pharmacy'].includes(kind))throw new BadRequestError('Unsupported bill type');
+    if(input.items.some((i:any)=>(i.itemType==='medicine')!==(kind==='pharmacy')))throw new BadRequestError('Create separate clinic and pharmacy invoices');
+    const patient = await PatientModel.findOne({ _id: input.patientId, clinicId:{$in:[clinicId,new Types.ObjectId(clinicId)]}, archivedAt: null }).lean();
     if (!patient) throw new NotFoundError('Patient');
+    const doctor=input.doctorId?await DoctorModel.findOne({_id:input.doctorId,clinicId:{$in:[clinicId,new Types.ObjectId(clinicId)]},status:'active'}).lean():null;
+    if(input.doctorId&&!doctor)throw new NotFoundError('Active doctor');
 
     const invoiceNumber = await this.generateInvoiceNumber(clinicId, branchId, {
       entityType: 'invoice',
@@ -129,6 +158,7 @@ export class BillingService {
     const calculation = await this.calculateInvoice(clinicId, branchId, {
       items: input.items.map((item: any) => ({
         serviceId: item.serviceId,
+        medicineId: item.medicineId,
         itemType: item.itemType || 'service',
         description: item.description,
         quantity: item.quantity,
@@ -148,7 +178,9 @@ export class BillingService {
       roundOffPaise: input.roundOffPaise
     });
 
+    const invoiceId = new Types.ObjectId();
     const invoice = await InvoiceModel.create({
+      _id: invoiceId,
       ...tenantRefs(clinicId, branchId),
       invoiceNumber,
       financialYear,
@@ -160,7 +192,7 @@ export class BillingService {
       patientGenderSnapshot: patient.gender,
       patientMobileSnapshot: patient.mobile || '',
       doctorId: input.doctorId ? new Types.ObjectId(input.doctorId) : undefined,
-      doctorNameSnapshot: input.doctorNameSnapshot || '',
+      doctorNameSnapshot: doctor?.name || '',
       visitId: input.visitId ? new Types.ObjectId(input.visitId) : undefined,
       appointmentId: input.appointmentId ? new Types.ObjectId(input.appointmentId) : undefined,
       opdTokenId: input.opdTokenId ? new Types.ObjectId(input.opdTokenId) : undefined,
@@ -169,6 +201,8 @@ export class BillingService {
       currency: input.currency || 'INR',
       lineItems: calculation.lineItems.map((li: any, idx: number) => ({
         ...li,
+        ...tenantRefs(clinicId, branchId),
+        invoiceId,
         lineNumber: idx + 1,
         patientId: new Types.ObjectId(input.patientId)
       })),
@@ -221,14 +255,11 @@ export class BillingService {
   // Finalize invoice (lock, create snapshot, post journal entries)
   // ============================================================================
   async finalizeInvoice(clinicId: string, branchId: string, invoiceId: string, actorId?: string) {
-    const invoice = await InvoiceModel.findOne({ _id: invoiceId, clinicId, branchId, archivedAt: null });
-    if (!invoice) throw new NotFoundError('Invoice');
-    if (invoice.isLocked) throw new ConflictError('This invoice has already been finalized');
-    if (invoice.status === 'cancelled') throw new BadRequestError('Cannot finalize a cancelled invoice');
-
-    const session = await mongoose.startSession();
+    const session=await mongoose.startSession();
     session.startTransaction();
-    try {
+    try{
+      const invoice=await InvoiceModel.findOne({_id:invoiceId,clinicId,branchId,status:'draft',isLocked:false}).session(session);
+      if(!invoice)throw new ConflictError('Invoice not found or already finalized');
       invoice.isLocked = true;
       invoice.status = invoice.grandTotalPaise === 0 ? 'paid' : 'unpaid';
       invoice.paymentStatus = invoice.grandTotalPaise === 0 ? 'successful' : 'pending';
@@ -245,11 +276,7 @@ export class BillingService {
         snapshotData: invoice.toObject()
       }], { session });
 
-      // Post journal entry
-      await this.postInvoiceJournalEntry(clinicId, branchId, invoice, actorId, session);
-
-      // Update doctor revenue
-      await this.updateDoctorRevenue(clinicId, branchId, invoice, actorId, session);
+      // Billing-only scope: invoice and immutable snapshot are authoritative; do not post synthetic ledger or commission entries.
 
       await session.commitTransaction();
       return invoice;
@@ -267,7 +294,8 @@ export class BillingService {
   async cancelInvoice(clinicId: string, branchId: string, invoiceId: string, reason: string, actorId?: string, approvedBy?: string) {
     const invoice = await InvoiceModel.findOne({ _id: invoiceId, clinicId, branchId, archivedAt: null });
     if (!invoice) throw new NotFoundError('Invoice');
-    if (invoice.isLocked && invoice.status === 'paid') {
+    if (invoice.status === 'cancelled') throw new ConflictError('Invoice already cancelled');
+    if (invoice.paidAmountPaise > 0 || invoice.advanceAppliedPaise > 0) {
       throw new BadRequestError('This invoice cannot be cancelled until the refund workflow is completed');
     }
 

@@ -1,3 +1,7 @@
+import { expensesService } from './service.js';
+import { asyncHandler } from '../../utils/asyncHandler.js';
+import { sendSuccess } from '../../shared/response.js';
+import { z } from 'zod';
 import { Router } from 'express';
 import { requireTenantContext, validate } from '../../middleware/index.js';
 import { authorize } from '../../middleware/authorize.js';
@@ -128,4 +132,8 @@ router.patch(
   rejectExpenseController
 );
 
+router.post('/:id/pay',authorize([PERMISSIONS.EXPENSES_MANAGE,PERMISSIONS.FINANCE_MANAGE]),validate({body:z.object({paymentReference:z.string().trim().max(120).optional()})}),asyncHandler(async(req,res)=>{
+ const expense=await expensesService.markPaid(req.tenantId!,req.branchId!,req.params.id!,req.actor!.userId,req.body.paymentReference);
+ sendSuccess(res,expense);
+}));
 export const expensesRoutes = router;

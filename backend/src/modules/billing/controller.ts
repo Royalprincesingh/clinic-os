@@ -61,7 +61,7 @@ export const getDashboardStatsController = asyncHandler(async (req: Request, res
 });
 
 export const getPendingDuesController = asyncHandler(async (req: Request, res: Response) => {
-  const branchId = (req.query.branchId as string) || req.branchId;
+  const branchId = req.branchId;
   const result = await billingService.getPendingDues(req.tenantId!, branchId);
   sendSuccess(res, result);
 });

@@ -1,87 +1,24 @@
-import dayjs from 'dayjs';
+import { Types } from 'mongoose';
 import { InvoiceModel } from '../billing/model.js';
-import { DoctorModel } from '../doctors/model.js';
-import { PatientModel } from '../patients/model.js';
 import { PaymentModel } from '../payments/model.js';
-
-export class DashboardService {
-  async getOverview(clinicId: string, branchId: string) {
-    const startOfDay = dayjs().startOf('day').toDate();
-    const endOfDay = dayjs().endOf('day').toDate();
-
-    const baseFilter = {
-      $or: [{ clinicId }, { tenantId: clinicId }],
-      archivedAt: null
-    };
-
-    const [
-      registeredPatients,
-      newPatientsToday,
-      collectionsToday,
-      outstandingDues,
-      invoicesToday,
-      revenueToday,
-      availableDoctors
-    ] = await Promise.all([
-      PatientModel.countDocuments(baseFilter),
-      PatientModel.countDocuments({
-        ...baseFilter,
-        createdAt: { $gte: startOfDay, $lte: endOfDay }
-      }),
-      PaymentModel.aggregate<{ total: number }>([
-        {
-          $match: {
-            $or: [{ clinicId }, { tenantId: clinicId }],
-            archivedAt: null,
-            status: 'captured',
-            paidAt: { $gte: startOfDay, $lte: endOfDay }
-          }
-        },
-        { $group: { _id: null, total: { $sum: '$amount' } } }
-      ]).catch(() => [{ total: 0 }]),
-      InvoiceModel.aggregate<{ total: number }>([
-        {
-          $match: {
-            $or: [{ clinicId }, { tenantId: clinicId }],
-            archivedAt: null,
-            status: { $in: ['issued', 'partially_paid'] }
-          }
-        },
-        { $group: { _id: null, total: { $sum: '$balanceDue' } } }
-      ]).catch(() => [{ total: 0 }]),
-      InvoiceModel.countDocuments({
-        ...baseFilter,
-        createdAt: { $gte: startOfDay, $lte: endOfDay }
-      }),
-      PaymentModel.aggregate<{ total: number }>([
-        {
-          $match: {
-            $or: [{ clinicId }, { tenantId: clinicId }],
-            archivedAt: null,
-            status: 'captured',
-            paidAt: { $gte: startOfDay, $lte: endOfDay }
-          }
-        },
-        { $group: { _id: null, total: { $sum: '$amount' } } }
-      ]).catch(() => [{ total: 0 }]),
-      DoctorModel.find({
-        ...baseFilter,
-        status: 'active'
-      })
-        .select('name doctorCode specializations consultationFeePaise isAcceptingPatients')
-        .lean()
-    ]);
-
-    return {
-      registeredPatients,
-      newPatientsToday,
-      collectionsToday: collectionsToday[0]?.total ?? 0,
-      outstandingDues: outstandingDues[0]?.total ?? 0,
-      invoicesToday,
-      revenueToday: revenueToday[0]?.total ?? 0,
-      availableDoctors
-    };
-  }
+import { PatientModel } from '../patients/model.js';
+import { Expense } from '../expenses/model.js';
+export class DashboardService{
+ async getOverview(clinicId:string,branchId:string){
+  const today=new Date(Date.now()+330*60000).toISOString().slice(0,10);
+  const start=new Date(today+'T00:00:00+05:30'),end=new Date(today+'T23:59:59.999+05:30');
+  const scope={clinicId:new Types.ObjectId(clinicId),branchId:new Types.ObjectId(branchId)};
+  const finalized={...scope,isLocked:true,status:{$nin:['draft','cancelled']}};
+  const [registeredPatients,newPatientsToday,billed,collected,dues,expenses,recentBills]=await Promise.all([
+   PatientModel.countDocuments({clinicId:{$in:[clinicId,scope.clinicId]},archivedAt:null}),
+   PatientModel.countDocuments({clinicId:{$in:[clinicId,scope.clinicId]},archivedAt:null,createdAt:{$gte:start,$lte:end}}),
+   InvoiceModel.aggregate([{$match:{...finalized,finalizedAt:{$gte:start,$lte:end}}},{$group:{_id:null,total:{$sum:'$grandTotalPaise'},count:{$sum:1}}}]),
+   PaymentModel.aggregate([{$match:{...scope,status:{$in:['captured','settled']},paymentDate:{$gte:start,$lte:end}}},{$group:{_id:null,total:{$sum:'$amountPaise'}}}]),
+   InvoiceModel.aggregate([{$match:{...finalized,outstandingAmountPaise:{$gt:0}}},{$group:{_id:null,total:{$sum:'$outstandingAmountPaise'}}}]),
+   Expense.aggregate([{$match:{...scope,status:'paid',paidAt:{$gte:start,$lte:end}}},{$group:{_id:null,total:{$sum:'$totalAmountPaise'}}}]),
+   InvoiceModel.find(finalized).sort({finalizedAt:-1}).limit(10).select('invoiceNumber patientNameSnapshot grandTotalPaise outstandingAmountPaise status').lean()
+  ]);
+  return {registeredPatients,newPatientsToday,invoicesToday:billed[0]?.count??0,revenueToday:billed[0]?.total??0,collectionsToday:collected[0]?.total??0,outstandingDues:dues[0]?.total??0,expensesToday:expenses[0]?.total??0,recentBills};
+ }
 }
-
-export const dashboardService = new DashboardService();
+export const dashboardService=new DashboardService();
