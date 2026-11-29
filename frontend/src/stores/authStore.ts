@@ -47,7 +47,7 @@ const rawAuthHttp = axios.create({
 });
 
 function normalizeUserPermissions(user: AuthUser): AuthUser {
-  if (Array.isArray(user.permissions) && user.permissions.length > 0) {
+  if (Array.isArray(user.permissions)) {
     return user;
   }
   const rolePermissions = getPermissionsForRole((user.role ?? 'staff') as UserRole);
