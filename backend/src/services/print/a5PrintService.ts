@@ -105,7 +105,7 @@ function getDefaultPrintSettings(): any {
   };
 }
 
-const esc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]??ch));
+const esc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,ch=>(({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'} as Record<string,string>)[ch]??ch));
 function generateHtml(options: PrintOptions): string {
   const settings = {...getDefaultPrintSettings(),...options.printSettings,paperSize:'A5',orientation:'portrait',fontFamily:'Inter',taxColumnVisibility:true,headerVisibility:true};
   const isBw = settings.blackAndWhiteMode;
