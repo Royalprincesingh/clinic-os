@@ -36,12 +36,13 @@ export class PatientsService {
     }
 
     if (pagination.search) {
-      const searchRegex = { $regex: pagination.search, $options: 'i' };
+      const escaped=pagination.search.slice(0,120).replace(/[.*+?^${}()|[\]\\]/g,'\\const searchRegex = { $regex: pagination.search, $options: 'i' };');
+      const searchRegex = { $regex: escaped, $options: 'i' };
       filter.$and = [
         {
           $or: [
             { name: searchRegex },
-            { mobile: { $regex: pagination.search } },
+            { mobile: { $regex: escaped } },
             { uhid: searchRegex }
           ]
         }
