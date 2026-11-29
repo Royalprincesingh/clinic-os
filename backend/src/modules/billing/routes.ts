@@ -50,8 +50,8 @@ router.post('/calculate', authorize([PERMISSIONS.BILLING_WRITE]), validate({ bod
 router.post('/draft', authorize([PERMISSIONS.BILLING_WRITE]), createDraftInvoiceController);
 router.post('/:id/finalize', authorize([PERMISSIONS.BILLING_WRITE]), finalizeInvoiceController);
 router.post('/:id/cancel', authorize([PERMISSIONS.BILLING_VOID]), cancelInvoiceController);
-router.get('/dashboard-stats', authorize([PERMISSIONS.BILLING_READ, PERMISSIONS.DASHBOARD_VIEW]), getDashboardStatsController);
-router.get('/pending-dues', authorize([PERMISSIONS.BILLING_READ, PERMISSIONS.FINANCE_READ]), getPendingDuesController);
+router.get('/dashboard-stats', authorize([PERMISSIONS.BILLING_READ]), getDashboardStatsController);
+router.get('/pending-dues', authorize([PERMISSIONS.BILLING_READ]), getPendingDuesController);
 router.get('/', authorize([PERMISSIONS.BILLING_READ]), listInvoicesController);
 router.get('/:id', authorize([PERMISSIONS.BILLING_READ]), getInvoiceController);
 router.get('/:id/history', authorize([PERMISSIONS.BILLING_READ]), getInvoiceHistoryController);

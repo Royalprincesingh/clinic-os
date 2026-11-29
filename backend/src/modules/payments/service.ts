@@ -361,6 +361,8 @@ export class PaymentsService {
     const invoice = await InvoiceModel.findOne({ _id: input.originalInvoiceId, clinicId, branchId, archivedAt: null });
     if (!invoice) throw new NotFoundError('Invoice');
 
+    if(!invoice.isLocked||invoice.status==='cancelled'||String(invoice.patientId)!==input.patientId)throw new BadRequestError('Select a finalized invoice for the correct patient');
+    if(!Number.isSafeInteger(input.refundAmountPaise)||input.refundAmountPaise<=0||typeof input.refundReason!=='string'||input.refundReason.trim().length<3||!['cash','upi','card','bank_transfer'].includes(input.refundMethod))throw new BadRequestError('Invalid refund amount, reason or method');
     const eligibleRefund = invoice.paidAmountPaise - invoice.refundedAmountPaise;
     if (input.refundAmountPaise > eligibleRefund) {
       throw new BadRequestError('Refund amount exceeds the eligible amount');
@@ -369,7 +371,7 @@ export class PaymentsService {
     const refund = await RefundModel.create({
       clinicId: new Types.ObjectId(clinicId),
       branchId: new Types.ObjectId(branchId),
-      refundNumber: '',
+      refundNumber: 'RF-'+new Types.ObjectId().toHexString().toUpperCase(),
       originalInvoiceId: new Types.ObjectId(input.originalInvoiceId),
       originalPaymentId: input.originalPaymentId ? new Types.ObjectId(input.originalPaymentId) : undefined,
       patientId: new Types.ObjectId(input.patientId),
@@ -428,23 +430,22 @@ export class PaymentsService {
   }
 
   async processRefund(clinicId: string, refundId: string, processedBy: string) {
-    const refund = await RefundModel.findOne({ _id: refundId, clinicId, archivedAt: null });
-    if (!refund) throw new NotFoundError('Refund');
-    if (refund.status !== 'approved') throw new BadRequestError('Refund is not approved');
-
-    const invoice = await InvoiceModel.findOne({ _id: refund.originalInvoiceId, clinicId, archivedAt: null });
-    if (!invoice) throw new NotFoundError('Invoice');
-
-    const session = await mongoose.startSession();
+    const session=await mongoose.startSession();
     session.startTransaction();
     try {
+      const refund=await RefundModel.findOne({_id:refundId,clinicId,status:'approved'}).session(session);
+      if(!refund)throw new BadRequestError('Approved refund required');
+      const invoice=await InvoiceModel.findOne({_id:refund.originalInvoiceId,clinicId,branchId:refund.branchId,isLocked:true,status:{$ne:'cancelled'}}).session(session);
+      if(!invoice||!Number.isSafeInteger(refund.refundAmountPaise)||refund.refundAmountPaise<=0||refund.refundAmountPaise>invoice.paidAmountPaise-invoice.refundedAmountPaise)throw new BadRequestError('Refund exceeds remaining eligible payment');
       refund.status = 'completed';
       refund.processedBy = new Types.ObjectId(processedBy);
       refund.processedAt = new Date();
       await refund.save({ session });
 
       invoice.refundedAmountPaise += refund.refundAmountPaise;
-      invoice.outstandingAmountPaise = Math.max(0, invoice.grandTotalPaise - invoice.paidAmountPaise - invoice.advanceAppliedPaise + refund.refundAmountPaise);
+      invoice.outstandingAmountPaise = Math.max(0, invoice.grandTotalPaise - invoice.creditNoteAmountPaise - invoice.paidAmountPaise - invoice.advanceAppliedPaise + invoice.refundedAmountPaise);
+      invoice.status=invoice.outstandingAmountPaise>0?'partially_paid':'paid';
+      invoice.paymentStatus=invoice.outstandingAmountPaise>0?'pending':'successful';
       await invoice.save({ session });
 
       await session.commitTransaction();
@@ -463,7 +464,7 @@ export class PaymentsService {
 
       return refund;
     } catch (error) {
-      await session.abortTransaction();
+      if(session.inTransaction())await session.abortTransaction();
       throw error;
     } finally {
       session.endSession();

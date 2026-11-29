@@ -9,7 +9,7 @@ const field='block w-full rounded-lg border bg-white p-2.5 text-sm';
 const today=()=>new Date(Date.now()+330*60000).toISOString().slice(0,10);
 export default function IncomeExpensesPage(){
  const qc=useQueryClient(),{can}=useAuth();
- const allowed=can([PERMISSIONS.EXPENSES_MANAGE,PERMISSIONS.FINANCE_MANAGE]);
+ const allowed=can(PERMISSIONS.EXPENSES_MANAGE);
  const [categoryId,setCategory]=useState(''),[description,setDescription]=useState(''),[amount,setAmount]=useState(''),[method,setMethod]=useState('cash'),[date,setDate]=useState(today),[vendor,setVendor]=useState(''),[error,setError]=useState(''),[page,setPage]=useState(1),[status,setStatus]=useState('');
  const [payId,setPayId]=useState(''),[reference,setReference]=useState('');
  const cats=useQuery({queryKey:['expense-categories'],queryFn:()=>request<Category[]>('/expenses/categories')});

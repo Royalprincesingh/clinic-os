@@ -1,7 +1,6 @@
 import axios, { type AxiosError, type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios';
 import type { ApiError, ApiResponse, PaginationMeta } from '@clinic-os/shared-types';
 import { useAuthStore } from '@/stores/authStore';
-import { useClinicStore } from '@/stores/clinicStore';
 
 export const API_BASE_URL = import.meta.env.VITE_API_URL ?? '/api/v1';
 
@@ -36,10 +35,9 @@ let refreshPromise: Promise<string | null> | null = null;
 
 api.interceptors.request.use((config) => {
   const { accessToken, user, csrfToken } = useAuthStore.getState();
-  const { clinicId, activeBranchId } = useClinicStore.getState();
 
-  const resolvedClinicId = clinicId ?? user?.clinicId ?? user?.tenantId;
-  const resolvedBranchId = activeBranchId ?? user?.branchId;
+  const resolvedClinicId = user?.clinicId ?? user?.tenantId;
+  const resolvedBranchId = user?.branchId;
 
   if (accessToken) {
     config.headers.Authorization = `Bearer ${accessToken}`;

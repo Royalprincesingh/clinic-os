@@ -1,3 +1,5 @@
+import { api as http } from '@/lib/api';
+import { useAuthStore } from '@/stores/authStore';
 const API_URL = import.meta.env.VITE_API_URL ?? '/api/v1';
 
 export interface SessionUser {
@@ -13,6 +15,8 @@ export interface SessionUser {
 
 export const session = {
   get token(): string | null {
+    const current = useAuthStore.getState().accessToken;
+    if (current) return current;
     const raw = localStorage.getItem('clinic-os-token');
     if (raw) return raw;
     try {
@@ -32,6 +36,8 @@ export const session = {
   },
   user(): SessionUser | null {
     try {
+      const u0=useAuthStore.getState().user;
+      if(u0)return {id:u0.id,name:u0.name,email:u0.email,role:u0.role,clinicId:u0.clinicId,tenantId:u0.tenantId,branchId:u0.branchId,permissions:[...(u0.permissions??[])]};
       const direct = JSON.parse(localStorage.getItem('clinic-os-user') ?? 'null');
       if (direct) return direct;
       const auth = JSON.parse(localStorage.getItem('clinic-os-auth') ?? '{}');
@@ -72,34 +78,10 @@ export interface ApiResponse<T> {
 }
 
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const user = session.user();
-  let clinicId = user?.clinicId || user?.tenantId;
-  let branchId = user?.branchId;
-  if (!clinicId || !branchId) {
-    try {
-      const clinicStore = JSON.parse(localStorage.getItem('clinic-os-clinic') ?? '{}');
-      if (!clinicId && clinicStore?.state?.clinicId) clinicId = clinicStore.state.clinicId;
-      if (!branchId && clinicStore?.state?.activeBranchId) branchId = clinicStore.state.activeBranchId;
-    } catch {}
-  }
-
-  const response = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(session.token ? { Authorization: `Bearer ${session.token}` } : {}),
-      ...(clinicId ? { 'x-clinic-id': clinicId } : {}),
-      ...(branchId && branchId !== 'main' ? { 'x-branch-id': branchId } : {}),
-      ...(options.headers as Record<string, string> | undefined)
-    }
-  });
-
-  const payload = (await response.json().catch(() => ({}))) as Partial<ApiResponse<T>>;
-  if (!response.ok) {
-    throw new Error(payload.message ?? 'Unable to complete the request');
-  }
-
-  return (payload.meta !== undefined ? { data: payload.data, meta: payload.meta } : payload.data) as T;
+  const response = await http.request<ApiResponse<unknown>>({url:path,method:options.method??'GET',data:options.body,headers:options.headers as Record<string,string>|undefined,signal:options.signal??undefined});
+  const payload=response.data;
+  if(payload?.success===false || !payload || !('data' in payload)) throw new Error(payload?.message??'Invalid API response');
+  return (payload.meta!==undefined?{data:payload.data,meta:payload.meta}:payload.data) as T;
 }
 
 // ==========================================

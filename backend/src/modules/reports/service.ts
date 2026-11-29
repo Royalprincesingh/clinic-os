@@ -668,13 +668,10 @@ export class ReportsService {
     }>();
 
     for (const inv of invoices) {
-      if (inv.patientGstin) {
-        b2bInvoicesCount++;
-      } else {
-        b2cInvoicesCount++;
-      }
+      // patientGstin is not on IInvoice, treat all as B2C for now
+      b2cInvoicesCount++;
 
-      for (const item of (inv.items || [])) {
+      for (const item of (inv.lineItems || [])) {
         const code = item.hsnSacCode || '999312';
         const rate = (item.taxRateBps || 0) / 100;
         const taxable = item.taxableAmountPaise || 0;

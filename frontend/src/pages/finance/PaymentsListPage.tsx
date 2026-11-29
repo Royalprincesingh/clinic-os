@@ -1,4 +1,5 @@
 import * as React from 'react';
+import {Link} from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Calendar,
@@ -53,12 +54,13 @@ export default function PaymentsListPage() {
         description="Chronological register of collected patient payments, advance receipts and payment modes"
         breadcrumbs={[
           { label: 'Clinic', to: '/clinic/dashboard' },
-          { label: 'Finance', to: '/clinic/finance/dashboard' },
-          { label: 'Payments', to: '/clinic/finance/payments' }
+          { label: 'Finance', to: '/clinic/dashboard' },
+          { label: 'Payments', to: '/clinic/billing/payments' }
         ]}
       />
 
       {receiptError&&<p role="alert" className="text-red-700">{receiptError}</p>}
+      <div className="flex justify-end"><Link className="rounded-lg border border-[#233876] px-4 py-2 text-sm font-medium text-[#233876]" to="/clinic/billing/day-closing">Cash closing</Link></div>
       {/* Filter and Search Bar */}
       <Card className="border border-slate-200 bg-white shadow-xs rounded-xl">
         <CardContent className="p-4">

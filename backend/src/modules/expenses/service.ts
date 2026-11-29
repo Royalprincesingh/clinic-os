@@ -2,7 +2,7 @@ import mongoose, { Types } from 'mongoose';
 import dayjs from 'dayjs';
 import { buildPaginationMeta, type PaginationParams } from '../../shared/pagination.js';
 import { generateReferenceId } from '../../utils/identifiers.js';
-import { Expense, ExpenseCategory, type IExpense, type IExpenseCategory } from './model.js';
+import { Expense, ExpenseCategory, RecurringExpenseReminder, type IExpense, type IExpenseCategory } from './model.js';
 import type {
   CreateExpenseDto,
   UpdateExpenseDto,
@@ -333,6 +333,110 @@ export class ExpensesService {
 
   async create(tenantId: string, branchId: string, input: any, actorId?: string) {
     return this.createExpense(tenantId, branchId, input, actorId);
+  }
+
+  // ─── Category update ─────────────────────────────────────────────────────────
+
+  async updateCategory(clinicId: string, categoryId: string, input: Partial<{ name: string; description: string; monthlyBudgetPaise: number; isActive: boolean }>, actorId?: string) {
+    const cat = await ExpenseCategory.findOne({ _id: categoryId, clinicId });
+    if (!cat) throw new Error('Expense category not found.');
+    if (input.name !== undefined) cat.name = input.name.trim();
+    if (input.isActive !== undefined) cat.isActive = input.isActive;
+    if (input.monthlyBudgetPaise !== undefined) cat.monthlyBudgetPaise = input.monthlyBudgetPaise;
+    if (actorId) cat.updatedBy = new Types.ObjectId(actorId);
+    await cat.save();
+    return cat.toObject();
+  }
+
+  // ─── Record expense payment (mark as paid) ───────────────────────────────────
+
+  async recordExpensePayment(clinicId: string, expenseId: string, input: { paymentReference?: string; paymentMethod?: string; notes?: string }, actorId?: string) {
+    const expense = await Expense.findOne({ _id: expenseId, clinicId });
+    if (!expense) throw new Error('Expense not found.');
+    if (expense.status === 'paid') throw new Error('Expense is already paid.');
+    if (expense.status === 'cancelled') throw new Error('Cannot pay a cancelled expense.');
+
+    expense.status = 'paid';
+    expense.paidAt = new Date();
+    if (input.paymentReference) expense.paymentReference = input.paymentReference;
+    if (input.paymentMethod) expense.paymentMethod = input.paymentMethod as any;
+    if (input.notes) expense.notes = input.notes;
+    if (actorId) expense.updatedBy = new Types.ObjectId(actorId);
+    await expense.save();
+    return expense.toObject();
+  }
+
+  // ─── Cancel expense ───────────────────────────────────────────────────────────
+
+  async cancelExpense(clinicId: string, expenseId: string, reason: string, actorId?: string) {
+    const expense = await Expense.findOne({ _id: expenseId, clinicId });
+    if (!expense) throw new Error('Expense not found.');
+    if (expense.status === 'paid') throw new Error('Cannot cancel a paid expense.');
+
+    expense.status = 'cancelled';
+    expense.rejectionReason = reason.trim();
+    if (actorId) expense.updatedBy = new Types.ObjectId(actorId);
+    await expense.save();
+    return expense.toObject();
+  }
+
+  // ─── Recurring reminders ──────────────────────────────────────────────────────
+
+  async listRecurringReminders(clinicId: string, branchId?: string) {
+    const q: Record<string, unknown> = { clinicId: new Types.ObjectId(clinicId) };
+    if (branchId && branchId !== 'all') q.branchId = new Types.ObjectId(branchId);
+    return RecurringExpenseReminder.find(q).sort({ nextDueDate: 1 }).lean();
+  }
+
+  async createRecurringReminder(clinicId: string, branchId: string, input: { categoryId: string; categoryName: string; title: string; expectedAmountPaise: number; frequency?: string; dueDay?: number; reminderDaysBefore?: number; nextDueDate?: string; notes?: string }, actorId?: string) {
+    const nextDueDate = input.nextDueDate ? new Date(input.nextDueDate) : dayjs().add(1, 'month').toDate();
+    return RecurringExpenseReminder.create({
+      clinicId: new Types.ObjectId(clinicId),
+      branchId: branchId ? new Types.ObjectId(branchId) : undefined,
+      categoryId: new Types.ObjectId(input.categoryId),
+      categoryName: input.categoryName,
+      title: input.title,
+      expectedAmountPaise: input.expectedAmountPaise,
+      frequency: input.frequency || 'monthly',
+      dueDay: input.dueDay || 1,
+      reminderDaysBefore: input.reminderDaysBefore ?? 3,
+      nextDueDate,
+      notes: input.notes,
+      isActive: true,
+      createdBy: actorId ? new Types.ObjectId(actorId) : undefined,
+    });
+  }
+
+  async updateRecurringReminder(clinicId: string, reminderId: string, input: Partial<{ title: string; expectedAmountPaise: number; frequency: string; dueDay: number; reminderDaysBefore: number; nextDueDate: string; notes: string; isActive: boolean }>, actorId?: string) {
+    const reminder = await RecurringExpenseReminder.findOne({ _id: reminderId, clinicId });
+    if (!reminder) throw new Error('Recurring reminder not found.');
+    if (input.title !== undefined) reminder.title = input.title;
+    if (input.expectedAmountPaise !== undefined) reminder.expectedAmountPaise = input.expectedAmountPaise;
+    if (input.frequency !== undefined) reminder.frequency = input.frequency as any;
+    if (input.dueDay !== undefined) reminder.dueDay = input.dueDay;
+    if (input.reminderDaysBefore !== undefined) reminder.reminderDaysBefore = input.reminderDaysBefore;
+    if (input.nextDueDate !== undefined) reminder.nextDueDate = new Date(input.nextDueDate);
+    if (input.notes !== undefined) reminder.notes = input.notes;
+    if (input.isActive !== undefined) reminder.isActive = input.isActive;
+    if (actorId) reminder.updatedBy = new Types.ObjectId(actorId);
+    await reminder.save();
+    return reminder.toObject();
+  }
+
+  async deleteRecurringReminder(clinicId: string, reminderId: string) {
+    const result = await RecurringExpenseReminder.deleteOne({ _id: reminderId, clinicId });
+    if (result.deletedCount === 0) throw new Error('Recurring reminder not found.');
+    return { deleted: true };
+  }
+
+  async getDueRecurringReminders(clinicId: string) {
+    const now = dayjs();
+    const reminderCutoff = now.add(7, 'day').toDate(); // reminders due within 7 days
+    return RecurringExpenseReminder.find({
+      clinicId: new Types.ObjectId(clinicId),
+      isActive: true,
+      nextDueDate: { $lte: reminderCutoff },
+    }).sort({ nextDueDate: 1 }).lean();
   }
 }
 

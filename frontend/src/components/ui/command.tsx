@@ -1,3 +1,5 @@
+import { SIDEBAR_NAV_GROUPS } from '@/components/layout/Sidebar';
+import {useAuth} from '@/hooks/useAuth';
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -40,100 +42,8 @@ export function CommandPalette({ open, onOpenChange, extraItems = [] }: CommandP
   const [activeIndex, setActiveIndex] = React.useState(0);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
-  const defaultItems = React.useMemo<CommandItem[]>(
-    () => [
-      {
-        id: 'nav-dashboard',
-        label: 'Dashboard',
-        description: 'Clinic overview & live operations',
-        group: 'Navigation',
-        icon: <LayoutDashboard className="h-4 w-4" />,
-        onSelect: () => navigate('/')
-      },
-      {
-        id: 'nav-patients',
-        label: 'Patients Directory',
-        description: 'Search registered patients & UHIDs',
-        group: 'Navigation',
-        icon: <Users className="h-4 w-4" />,
-        onSelect: () => navigate('/patients')
-      },
-      {
-        id: 'nav-appointments',
-        label: 'Appointments',
-        description: 'Calendar & scheduled visits',
-        group: 'Navigation',
-        icon: <CalendarPlus className="h-4 w-4" />,
-        onSelect: () => navigate('/appointments')
-      },
-      {
-        id: 'nav-opd',
-        label: 'Live OPD Queue',
-        description: 'Manage tokens & waiting room',
-        group: 'Navigation',
-        icon: <Activity className="h-4 w-4" />,
-        onSelect: () => navigate('/opd')
-      },
-      {
-        id: 'nav-consultation',
-        label: 'Doctor Consultation',
-        description: 'Clinical notes & prescriptions',
-        group: 'Navigation',
-        icon: <Stethoscope className="h-4 w-4" />,
-        onSelect: () => navigate('/consultations')
-      },
-      {
-        id: 'nav-pharmacy-pos',
-        label: 'Pharmacy POS',
-        description: 'Dispense medicines & counter sales',
-        group: 'Navigation',
-        icon: <Pill className="h-4 w-4" />,
-        onSelect: () => navigate('/pharmacy/pos')
-      },
-      {
-        id: 'nav-billing',
-        label: 'Billing & Invoices',
-        description: 'Invoices, collections & dues',
-        group: 'Navigation',
-        icon: <Receipt className="h-4 w-4" />,
-        onSelect: () => navigate('/billing')
-      },
-      {
-        id: 'nav-settings',
-        label: 'Clinic Settings',
-        description: 'Configure clinic preferences',
-        group: 'Navigation',
-        icon: <Settings className="h-4 w-4" />,
-        onSelect: () => navigate('/settings')
-      },
-      {
-        id: 'act-new-patient',
-        label: 'Register New Patient',
-        description: 'Create patient record & generate UHID',
-        group: 'Quick Actions',
-        keywords: ['create patient', 'add patient'],
-        icon: <UserPlus className="h-4 w-4" />,
-        onSelect: () => navigate('/patients/new')
-      },
-      {
-        id: 'act-new-appointment',
-        label: 'Book Appointment',
-        description: 'Schedule a doctor slot',
-        group: 'Quick Actions',
-        icon: <CalendarPlus className="h-4 w-4" />,
-        onSelect: () => navigate('/appointments/new')
-      },
-      {
-        id: 'act-new-invoice',
-        label: 'Create Invoice',
-        description: 'Generate OPD or service invoice',
-        group: 'Quick Actions',
-        icon: <CreditCard className="h-4 w-4" />,
-        onSelect: () => navigate('/billing/new')
-      }
-    ],
-    [navigate]
-  );
+  const {canAny}=useAuth();
+  const defaultItems = React.useMemo<CommandItem[]>(()=>SIDEBAR_NAV_GROUPS.flatMap(group=>group.items.filter(item=>!item.permissions?.length||canAny(item.permissions)).map(item=>({id:item.to,label:item.label,group:group.label,icon:<item.icon className="h-4 w-4"/>,onSelect:()=>navigate(item.to)}))),[navigate,canAny]);
 
   const allItems = React.useMemo(
     () => [...extraItems, ...defaultItems],
