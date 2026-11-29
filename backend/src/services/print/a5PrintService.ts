@@ -1,4 +1,4 @@
-import puppeteer from 'puppeteer';
+import puppeteer, { type Browser } from 'puppeteer';
 import { config } from '../../config/index.js';
 import { InvoiceModel } from '../../modules/billing/model.js';
 import { PaymentReceiptModel } from '../../modules/billing/model.js';
@@ -9,9 +9,9 @@ import { amountInWords } from '@clinic-os/utilities';
 import { NotFoundError } from '../../shared/errors.js';
 import { createAuditLog } from '../../shared/audit.js';
 
-let browser: any = null;
+let browser: Browser | null = null;
 
-async function getBrowser(): Promise<any> {
+async function getBrowser(): Promise<Browser> {
   if (!browser) {
     browser = await puppeteer.launch({
       executablePath: config.pdf.puppeteerExecutablePath,
@@ -375,6 +375,20 @@ function generateHtml(options: PrintOptions): string {
 }
 
 export class A5PrintService {
+  async generateReportPdf(title:string,period:string,columns:string[],rows:(string|number|null)[][],totals:(number|null)[]):Promise<Buffer>{
+    const page=await (await getBrowser()).newPage();
+    const cell=(v:unknown)=>esc(typeof v==='number'?v.toLocaleString('en-IN',{maximumFractionDigits:2}):v);
+    try{
+      await page.setJavaScriptEnabled(false);
+      await page.setRequestInterception(true);
+      page.on('request',r=>{if(r.url()==='about:blank'||r.url().startsWith('data:'))void r.continue();else void r.abort();});
+      const body=rows.map(r=>'<tr>'+r.map(v=>'<td>'+cell(v)+'</td>').join('')+'</tr>').join('');
+      const foot=['Total',...totals.slice(1)].map(v=>'<td>'+cell(v)+'</td>').join('');
+      await page.setContent('<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font:10px Arial,sans-serif;color:#172554}h1{font-size:19px;color:#233876;margin:0 0 5px}p{color:#64748b}table{border-collapse:collapse;width:100%;table-layout:fixed}th,td{padding:6px;border:1px solid #dfe5f0;text-align:left;overflow-wrap:anywhere}th{background:#e6edfc}thead{display:table-header-group}tr{break-inside:avoid}tfoot{font-weight:bold}</style></head><body><h1>'+esc(title)+'</h1><p>'+esc(period)+'</p><table><thead><tr>'+columns.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody><tfoot><tr>'+foot+'</tr></tfoot></table></body></html>',{waitUntil:'domcontentloaded'});
+      return Buffer.from(await page.pdf({format:'A4',landscape:true,printBackground:true,displayHeaderFooter:true,headerTemplate:'<span></span>',footerTemplate:'<div style="font-size:9px;width:100%;text-align:center;color:#64748b"><span class="pageNumber"></span> / <span class="totalPages"></span></div>',margin:{top:'12mm',right:'10mm',bottom:'15mm',left:'10mm'}}));
+    }finally{await page.close();}
+  }
+
   async generateInvoicePdf(options: PrintOptions): Promise<Buffer> {
     const html = generateHtml(options);
     const browser = await getBrowser();
