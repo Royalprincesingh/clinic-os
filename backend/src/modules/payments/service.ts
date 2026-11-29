@@ -10,6 +10,7 @@ import {
   CashSessionModel,
   CashClosingModel,
   PaymentAllocationModel,
+  PaymentReceiptModel,
   AdvanceAllocationModel,
   CashMovementModel
 } from '../billing/model.js';
@@ -34,7 +35,8 @@ export class PaymentsService {
     cashSessionId?: string;
   }, actorId?: string) {
     if (!Array.isArray(input.payments) || !input.payments.length || input.payments.some(p => !Number.isFinite(p.amount) || p.amount <= 0 || Math.abs(p.amount*100-Math.round(p.amount*100)) > 0.000001)) throw new BadRequestError('Invalid payment amount');
-    if (input.payments.length !== 1) throw new BadRequestError('Record each payment method separately until split payment accounting is verified');
+    if(input.payments.length>8)throw new BadRequestError('Maximum 8 payment parts');
+    if(!actorId||!Types.ObjectId.isValid(actorId))throw new BadRequestError('Authenticated cashier required');
     const totalAmount = input.payments.reduce((sum, p) => sum + Math.round(p.amount*100), 0)/100;
 
     const session = await mongoose.startSession();
@@ -44,42 +46,29 @@ export class PaymentsService {
       if(!invoice)throw new BadRequestError('Select a finalized outstanding invoice for this patient');
       const totalPaise=Math.round(totalAmount*100);
       if(totalPaise>invoice.outstandingAmountPaise)throw new BadRequestError('Payment exceeds the outstanding balance');
-      const method=input.payments[0]!.method;
-      const reference=input.payments[0]!.transactionReference?.trim();
-      if(!['cash','upi','card','bank_transfer'].includes(method))throw new BadRequestError('Invalid payment method');
-      if(method!=='cash'&&!reference)throw new BadRequestError('Enter the confirmed transaction reference');
-      if(reference&&await PaymentModel.exists({clinicId,referenceNumber:reference,status:{$in:['captured','settled']}}).session(session))throw new BadRequestError('Payment reference already recorded');
-      const paymentNumber = await generatePaymentNumber(clinicId, branchId);
-
-      const payment = await PaymentModel.create([{
-        clinicId, branchId,
-        paymentNumber,
-        invoiceId: input.invoiceId,
-        patientId: input.patientId,
-        cashSessionId: input.cashSessionId ? new Types.ObjectId(input.cashSessionId) : undefined,
-        amountPaise: Math.round(totalAmount * 100),
-        unallocatedPaise: 0,
-        currency: 'INR',
-        paymentMethod: (input.payments[0]?.method || 'cash') as any,
-        referenceNumber: input.payments[0]?.transactionReference,
-        status: 'captured',
-        notes: `Split payment: ${input.payments.map(p => `${p.method}: ₹${p.amount}`).join(', ')}`,
-        receivedBy: new Types.ObjectId(actorId || 'system'),
-        createdBy: actorId ? new Types.ObjectId(actorId) : undefined,
-        updatedBy: actorId ? new Types.ObjectId(actorId) : undefined
-      }], { session });
-
-      for (const p of input.payments) {
-        await PaymentAllocationModel.create([{
-          clinicId: new Types.ObjectId(clinicId),
-          branchId: new Types.ObjectId(branchId),
-          paymentId: payment[0]!._id,
-          invoiceId: new Types.ObjectId(input.invoiceId),
-          amountAllocatedPaise: Math.round(p.amount * 100),
-          allocatedBy: actorId ? new Types.ObjectId(actorId) : undefined
-        }], { session });
+      const recorded:any[]=[];
+      let outstanding=invoice.outstandingAmountPaise;
+      for(const part of input.payments){
+        const method=part.method,reference=part.transactionReference?.trim();
+        if(!['cash','upi','card','bank_transfer'].includes(method))throw new BadRequestError('Invalid payment method');
+        if(method!=='cash'&&!reference)throw new BadRequestError('Enter confirmed transaction reference');
+        if(reference&&await PaymentModel.exists({clinicId,referenceNumber:reference,status:{$in:['captured','settled']}}).session(session))throw new BadRequestError('Payment reference already recorded');
+        const paymentNumber=await generatePaymentNumber(clinicId,branchId);
+        const amountPaise=Math.round(part.amount*100);
+        const [payment]=await PaymentModel.create([{clinicId,branchId,paymentNumber,invoiceId:invoice._id,patientId:input.patientId,amountPaise,unallocatedPaise:0,currency:'INR',paymentMethod:method,referenceNumber:reference,status:'captured',notes:part.notes,receivedBy:actorId,createdBy:actorId,...(method==='cash'&&input.cashSessionId?{cashSessionId:input.cashSessionId}:{})}],{session});
+        if(!payment)throw new BadRequestError('Payment could not be recorded');
+        await PaymentAllocationModel.create([{clinicId,branchId,paymentId:payment._id,invoiceId:invoice._id,amountAllocatedPaise:amountPaise,allocatedBy:actorId}],{session});
+        outstanding-=amountPaise;
+        await PaymentReceiptModel.create([{clinicId,branchId,receiptNumber:paymentNumber,paymentId:payment._id,invoiceId:invoice._id,patientId:invoice.patientId,patientNameSnapshot:invoice.patientNameSnapshot,patientUhidSnapshot:invoice.patientUhidSnapshot,amountPaise,paymentMethod:method,transactionReference:reference,receivedBy:actorId,receivedByNameSnapshot:'Cashier',balanceDueAfterPaise:outstanding}],{session});
+        if(method==='cash'&&input.cashSessionId){
+          const cash=await CashSessionModel.findOne({_id:input.cashSessionId,clinicId,branchId,cashierId:actorId,status:'open'}).session(session);
+          if(!cash)throw new BadRequestError('Invalid open cash session');
+          cash.cashReceivedPaise+=amountPaise;cash.expectedClosingCashPaise+=amountPaise;
+          await CashMovementModel.create([{clinicId,branchId,cashSessionId:cash._id,movementNumber:'CMV-'+new Types.ObjectId().toHexString(),movementType:'receipt',amountPaise,paymentMethod:'cash',referenceType:'invoice',referenceId:payment._id,referenceNumber:paymentNumber,recordedBy:actorId,recordedByNameSnapshot:'Cashier',runningBalancePaise:cash.expectedClosingCashPaise}],{session});
+          await cash.save({session});
+        }
+        recorded.push(payment);
       }
-
       invoice.paidAmountPaise = invoice.paidAmountPaise + Math.round(totalAmount * 100);
       invoice.outstandingAmountPaise -= Math.round(totalAmount * 100);
       invoice.paymentStatus = invoice.outstandingAmountPaise === 0 ? 'successful' : 'pending';
@@ -92,15 +81,15 @@ export class PaymentsService {
         clinicId, branchId, actorId,
         module: 'billing',
         resourceType: 'payment',
-        resourceId: payment[0]!._id,
-        resourceIdentifier: paymentNumber,
+        resourceId: recorded[0]._id,
+        resourceIdentifier: recorded[0].paymentNumber,
         action: 'create',
         summary: `Split payment of ₹${totalAmount} recorded for invoice ${invoice.invoiceNumber}`,
         newSnapshot: { totalAmount, methods: input.payments.map(p => p.method) },
         severity: 'info'
       });
 
-      return payment[0];
+      return recorded[0];
     } catch (error) {
       if(session.inTransaction()) await session.abortTransaction();
       throw error;
