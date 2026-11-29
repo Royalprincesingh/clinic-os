@@ -1,3 +1,5 @@
+import { Medicine } from '../inventory/model.js';
+import { Clinic } from '../branches/model.js';
 import { NotFoundError, BadRequestError, ConflictError, ForbiddenError } from '../../shared/errors.js';
 import { buildPaginationMeta, type PaginationParams } from '../../shared/pagination.js';
 import { generateInvoiceNumber as utilGenerateInvoiceNumber } from '@clinic-os/utilities';
@@ -60,6 +62,7 @@ export class BillingService {
   async calculateInvoice(clinicId: string, branchId: string, input: {
     items: Array<{
       serviceId?: string;
+      medicineId?: string;
       itemType: string;
       description: string;
       quantity: number;
@@ -79,7 +82,37 @@ export class BillingService {
     roundOffPaise?: number;
   }) {
     const lineItems: any[] = [];
+    if (!Array.isArray(input.items) || input.items.length === 0 || input.items.length > 100) throw new BadRequestError('Add between 1 and 100 billing items');
+    if (input.invoiceLevelDiscountValue != null && (!Number.isSafeInteger(input.invoiceLevelDiscountValue) || input.invoiceLevelDiscountValue < 0)) throw new BadRequestError('Invalid discount');
     for (const item of input.items) {
+      if (!Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > 10000 || !Number.isSafeInteger(item.unitPricePaise) || item.unitPricePaise < 0) throw new BadRequestError('Invalid quantity or price');
+      if (item.itemType === 'medicine') {
+        if (!item.medicineId || !Types.ObjectId.isValid(item.medicineId)) throw new BadRequestError('Select a medicine from the catalogue');
+        const medicine=await Medicine.findOne({_id:item.medicineId,clinicId,status:'active'}).lean();
+        if(!medicine)throw new NotFoundError('Active medicine');
+        if(medicine.prescriptionRequired || !['OTC','Consumable'].includes(medicine.regulatorySchedule)) throw new BadRequestError('Prescription-controlled sales are not enabled');
+        item.description=medicine.name;
+        item.unitPricePaise=medicine.defaultSellingPricePaise;
+        item.taxRateBps=Math.round(medicine.gstRatePercent*100);
+        item.isTaxInclusive=true;
+        item.hsnSacCode=medicine.hsnCode;
+      } else if (item.serviceId) {
+        const service=await ServiceModel.findOne({_id:item.serviceId,clinicId,isActive:true,$or:[{branchId},{branchId:null}]}).lean();
+        if(!service)throw new NotFoundError('Active service');
+        item.description=service.name;
+        item.unitPricePaise=service.basePricePaise;
+        item.taxRateBps=service.taxRateBps;
+        item.isTaxInclusive=service.isTaxInclusive;
+        item.hsnSacCode=service.sacHsnCode;
+      } else throw new BadRequestError('Select a valid service or medicine');
+      const rate=item.taxRateBps??0;
+      const cgst=item.cgstRateBps??0,sgst=item.sgstRateBps??0,igst=item.igstRateBps??0;
+      if (![rate,cgst,sgst,igst].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=10000) || cgst+sgst+igst!==rate || (igst>0&&(cgst>0||sgst>0)) || cgst!==sgst) throw new BadRequestError('Select a valid GST breakdown');
+      if(rate>0){
+        const clinic=await Clinic.findById(clinicId).select('gstin').lean();
+        if(!clinic?.gstin)throw new BadRequestError('Configure verified clinic GST registration before taxable billing');
+        if((input.invoiceLevelDiscountValue??0)>0)throw new BadRequestError('Invoice-level discount on taxable items is not enabled until tax allocation is verified');
+      }
       const calc = calculateLineItem({
         quantity: item.quantity,
         unitPricePaise: item.unitPricePaise,
@@ -94,6 +127,7 @@ export class BillingService {
       lineItems.push({
         ...calc,
         serviceId: item.serviceId ? new Types.ObjectId(item.serviceId) : undefined,
+        medicineId: item.medicineId ? new Types.ObjectId(item.medicineId) : undefined,
         doctorId: item.doctorId ? new Types.ObjectId(item.doctorId) : undefined,
         description: item.description,
         quantity: item.quantity,
@@ -138,6 +172,7 @@ export class BillingService {
     const calculation = await this.calculateInvoice(clinicId, branchId, {
       items: input.items.map((item: any) => ({
         serviceId: item.serviceId,
+        medicineId: item.medicineId,
         itemType: item.itemType || 'service',
         description: item.description,
         quantity: item.quantity,
