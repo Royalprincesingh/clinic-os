@@ -387,6 +387,7 @@ export class UsersService {
       }
     }
 
+    if(existing.role==='clinic_owner'&&(input.isActive===false||(input.role!==undefined&&input.role!=='clinic_owner')))throw new ForbiddenError('Admin accounts cannot be demoted or deactivated through this screen');
     if (input.isActive === false && actorCtx.userId === id) {
       throw new BadRequestError('You cannot deactivate your own account');
     }
@@ -509,6 +510,7 @@ export class UsersService {
       throw new ForbiddenError('Cannot demote a clinic owner');
     }
 
+    if(existing.role==='clinic_owner'&&input.role!=='clinic_owner')throw new ForbiddenError('Cannot demote an Admin account');
     const setFields: Record<string, unknown> = {
       role: input.role,
       updatedBy: actor?.userId
@@ -633,8 +635,8 @@ export class UsersService {
       throw new NotFoundError('User');
     }
 
-    if (existing.role === 'clinic_owner' && actor?.role !== 'clinic_owner') {
-      throw new ForbiddenError('Cannot deactivate a clinic owner');
+    if (existing.role === 'clinic_owner') {
+      throw new ForbiddenError('Cannot deactivate an Admin account');
     }
 
     const updated = await UserModel.findOneAndUpdate(
