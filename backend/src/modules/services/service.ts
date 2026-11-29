@@ -5,12 +5,13 @@ import type { CreateServiceDto, UpdateServiceDto } from './types.js';
 
 export class ServicesCatalogService {
   async list(tenantId: string, branchId: string, pagination: PaginationParams) {
-    const filter: Record<string, unknown> = { tenantId, branchId, archivedAt: null };
+    const filter: Record<string, unknown> = { clinicId:tenantId, $or:[{branchId},{branchId:null}], status:{$ne:'archived'} };
     if (pagination.search) {
-      filter.$or = [
-        { name: { $regex: pagination.search, $options: 'i' } },
-        { code: { $regex: pagination.search, $options: 'i' } }
-      ];
+      const term=pagination.search.slice(0,120).replace(/[.*+?^${}()|[\]\\]/g,'\\      filter.$or = [');
+      filter.$and = [{$or:[
+        { name: { $regex: term, $options: 'i' } },
+        { code: { $regex: term, $options: 'i' } }
+      ]}];
     }
     const [items, total] = await Promise.all([
       ClinicServiceModel.find(filter).sort({ name: 1 }).skip(pagination.skip).limit(pagination.limit).lean(),
@@ -20,13 +21,13 @@ export class ServicesCatalogService {
   }
 
   async create(tenantId: string, branchId: string, input: CreateServiceDto, actorId?: string) {
-    return ClinicServiceModel.create({ ...input, tenantId, branchId, createdBy: actorId });
+    return ClinicServiceModel.create({ ...input, clinicId:tenantId, branchId, createdBy: actorId });
   }
 
   async update(tenantId: string, branchId: string, id: string, input: UpdateServiceDto, actorId?: string) {
     const updated = await ClinicServiceModel.findOneAndUpdate(
-      { _id: id, tenantId, branchId, archivedAt: null },
-      { $set: { ...input, updatedBy: actorId } },
+      { _id:id, clinicId:tenantId, $or:[{branchId},{branchId:null}], status:{$ne:'archived'} },
+      { $set: { ...input, ...(input.isActive===undefined?{}:{status:input.isActive?'active':'inactive'}), updatedBy: actorId } },
       { new: true, runValidators: true }
     ).lean();
     if (!updated) throw new NotFoundError('Service');
