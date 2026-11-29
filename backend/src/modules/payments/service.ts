@@ -22,7 +22,7 @@ export class PaymentsService {
   async list(tenantId: string, branchId: string, pagination: PaginationParams) {
     const filter = { clinicId: tenantId, branchId, archivedAt: null };
     const [items, total] = await Promise.all([
-      PaymentModel.find(filter).sort({ paymentDate: -1 }).skip(pagination.skip).limit(pagination.limit).lean(),
+      PaymentModel.find(filter).populate('patientId','name uhid').sort({ paymentDate: -1 }).skip(pagination.skip).limit(pagination.limit).lean(),
       PaymentModel.countDocuments(filter)
     ]);
     return { items, meta: buildPaginationMeta(pagination.page, pagination.limit, total) };
@@ -127,6 +127,7 @@ export class PaymentsService {
     if(!Number.isFinite(input.amount)||input.amount<=0||Math.abs(input.amount*100-Math.round(input.amount*100))>0.000001)throw new BadRequestError('Invalid payment amount');
     if(!Array.isArray(input.invoiceIds)||!input.invoiceIds.length||new Set(input.invoiceIds).size!==input.invoiceIds.length)throw new BadRequestError('Select unique outstanding invoices');
     if(input.invoiceIds.length===1)return this.recordPayment(clinicId,branchId,{invoiceId:input.invoiceIds[0]!,patientId:input.patientId,amount:input.amount,method:input.method,transactionReference:input.transactionReference,notes:input.notes,cashSessionId:input.cashSessionId},actorId);
+    if(!['cash','upi','card','bank_transfer'].includes(input.method)|| (input.method!=='cash'&&!input.transactionReference?.trim()))throw new BadRequestError('Invalid payment method or missing reference');
     const totalAmount = Math.round(input.amount * 100);
     let remaining = totalAmount;
 
