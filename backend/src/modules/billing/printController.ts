@@ -1,3 +1,4 @@
+import { InvoiceSnapshotModel } from './model.js';
 import { ClinicSettingsModel } from '../settings/model.js';
 import { amountInWords } from '@clinic-os/utilities';
 import { Clinic } from '../branches/model.js';
@@ -16,13 +17,16 @@ export const generateInvoicePdfController = asyncHandler(async (req: Request, re
   const invoice = await InvoiceModel.findOne({ _id: req.params.id, clinicId: req.tenantId, branchId: req.branchId, archivedAt: null });
   if (!invoice || !invoice.isLocked) throw new NotFoundError('Finalized invoice');
 
-  const printSettings = await a5PrintService.getPrintSettings(req.tenantId!,req.branchId!);
+  const finalized=await InvoiceSnapshotModel.findOne({clinicId:req.tenantId,branchId:req.branchId,invoiceId:invoice._id,snapshotType:'finalized'}).sort({createdAt:1}).lean();
+  const snapshot=finalized?.snapshotData as any;
+  const printSettings = snapshot?.printSettingsSnapshot??await a5PrintService.getPrintSettings(req.tenantId!,req.branchId!);
   const settings=await ClinicSettingsModel.findOne({clinicId:req.tenantId,scope:'clinic'}).lean();
 
-  const clinic = await Clinic.findById(req.tenantId).lean();
+  const clinic = snapshot?.issuerSnapshot??await Clinic.findById(req.tenantId).lean();
   if (!clinic) throw new NotFoundError('Clinic profile');
   const pdf = await a5PrintService.generateInvoicePdf({
     clinicName: clinic.name,
+    clinicLogoUrl:clinic.logoUrl,
     clinicAddress: [clinic.address,clinic.city,clinic.state,clinic.postalCode].filter(Boolean).join(', '),
     clinicPhone: clinic.primaryMobile,
     clinicEmail: clinic.primaryEmail,
@@ -64,8 +68,8 @@ export const generateInvoicePdfController = asyncHandler(async (req: Request, re
     cancelled: invoice.status === 'cancelled',
     duplicate: false,
     printSettings,
-    footerNote:settings?.billing?.invoiceFooterNote,
-    termsAndConditions:settings?.billing?.termsAndConditions
+    footerNote:snapshot?.documentSettingsSnapshot?.footer??settings?.billing?.invoiceFooterNote,
+    termsAndConditions:snapshot?.documentSettingsSnapshot?.terms??settings?.billing?.termsAndConditions
   });
 
   res.set({
@@ -84,6 +88,7 @@ export const generatePaymentReceiptPdfController = asyncHandler(async (req: Requ
   if (!clinic) throw new NotFoundError('Clinic profile');
   const pdf = await a5PrintService.generatePaymentReceiptPdf({
     clinicName: clinic.name,
+    clinicLogoUrl:clinic.logoUrl,
     clinicAddress: [clinic.address,clinic.city,clinic.state,clinic.postalCode].filter(Boolean).join(', '),
     clinicPhone: clinic.primaryMobile,
     clinicEmail: clinic.primaryEmail,
@@ -131,6 +136,7 @@ export const generateCreditNotePdfController = asyncHandler(async (req: Request,
   if (!clinic) throw new NotFoundError('Clinic profile');
   const pdf = await a5PrintService.generateCreditNotePdf({
     clinicName: clinic.name,
+    clinicLogoUrl:clinic.logoUrl,
     clinicAddress: [clinic.address,clinic.city,clinic.state,clinic.postalCode].filter(Boolean).join(', '),
     clinicPhone: clinic.primaryMobile,
     clinicEmail: clinic.primaryEmail,
@@ -177,6 +183,7 @@ export const generateAdvanceReceiptPdfController = asyncHandler(async (req: Requ
   if (!clinic) throw new NotFoundError('Clinic profile');
   const pdf = await a5PrintService.generateAdvanceReceiptPdf({
     clinicName: clinic.name,
+    clinicLogoUrl:clinic.logoUrl,
     clinicAddress: [clinic.address,clinic.city,clinic.state,clinic.postalCode].filter(Boolean).join(', '),
     clinicPhone: clinic.primaryMobile,
     clinicEmail: clinic.primaryEmail,
