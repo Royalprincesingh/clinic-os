@@ -3,7 +3,7 @@ import type { TenantScopedDocumentFields } from '../../shared/baseSchema.js';
 export interface ClinicServiceDocument extends TenantScopedDocumentFields {
   code: string;
   name: string;
-  category: 'consultation' | 'procedure' | 'therapy' | 'nursing' | 'other';
+  category: 'consultation' | 'procedure' | 'therapy' | 'vaccination' | 'dressing' | 'physiotherapy' | 'dental' | 'dermatology' | 'package' | 'other';
   price: number;
   taxPercent: number;
   durationMinutes: number;
