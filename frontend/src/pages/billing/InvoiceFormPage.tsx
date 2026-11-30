@@ -49,8 +49,8 @@ export default function InvoiceFormPage(){
  const taxable=gstRegistered!==false&&items.some(i=>(i.taxRateBps??0)>0);
  const payload=useMemo<CreateInvoicePayload>(()=>({patientId:patient?._id??'',doctorId:items.some(i=>i.itemType!=='medicine')?doctorId||undefined:undefined,invoiceType:items.some(i=>i.itemType==='medicine')?(items.some(i=>i.itemType!=='medicine')?'mixed':'pharmacy'):'consultation',items:items.map(i=>({...i,cgstRateBps:gstMode==='local'?(i.taxRateBps??0)/2:0,sgstRateBps:gstMode==='local'?(i.taxRateBps??0)/2:0,igstRateBps:gstMode==='interstate'?(i.taxRateBps??0):0})),invoiceLevelDiscountType:'flat',invoiceLevelDiscountValue:taxable?0:Math.round(Number(discount||0)*100)}),[patient,doctorId,items,gstMode,discount,taxable]);
  const calcKey=useDebounced(JSON.stringify(payload),350);
- const calc=useQuery({queryKey:['invoice-calculation',calcKey],queryFn:()=>billingApi.calculateInvoice(JSON.parse(calcKey) as CreateInvoicePayload),enabled:gstRegistered!==undefined&&!!items.length&&!locked&&calcKey===JSON.stringify(payload)&&Number(discount)>=0,retry:false});
- const current=calcKey===JSON.stringify(payload)&&!calc.isFetching&&!calc.isError?calc.data:undefined;
+ const calc=useQuery({queryKey:['invoice-calculation',gstRegistered,calcKey],queryFn:()=>billingApi.calculateInvoice(JSON.parse(calcKey) as CreateInvoicePayload),enabled:gstRegistered!==undefined&&!!items.length&&!locked&&calcKey===JSON.stringify(payload)&&Number(discount)>=0,retry:false});
+ const current=calcKey===JSON.stringify(payload)&&!calc.isFetching&&!calc.isError&&calc.data?.gstRegistered===gstRegistered?calc.data:undefined;
  const total=saved?.grandTotalPaise??current?.totals.grandTotalPaise;
  const received=Math.round((Number(paid||0)+(method==='split'?Number(secondPaid||0):0))*100);
  const due=total===undefined?undefined:Math.max(0,total-received);
@@ -74,6 +74,7 @@ export default function InvoiceFormPage(){
    if((method==='split'?second>0:method!=='cash'&&amount>0)&&!reference.trim())throw Error('Enter the confirmed payment reference');
    const fresh=await billingApi.calculateInvoice(payload);
    if(Math.round((amount+second)*100)>fresh.totals.grandTotalPaise)throw Error('Received amount exceeds the latest bill total');
+   if(fresh.gstRegistered!==gstRegistered){await taxStatus.refetch();throw Error('Clinic GST settings changed. Review the updated bill before saving.');}
    if(fresh.totals.grandTotalPaise!==current?.totals.grandTotalPaise){await calc.refetch();throw Error('Catalogue prices changed. Review the updated total before saving.');}
    attempted=true;
    const draft=await billingApi.createDraftInvoice(payload);setSaved(draft);
