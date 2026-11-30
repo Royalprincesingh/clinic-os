@@ -55,7 +55,7 @@ router.get('/register',asyncHandler(async(req,res)=>{
   columns=['Metric','Amount'];
   rows=[['Gross billed',n(b)],['Incoming recorded payments (includes advances)',n(p)],['Advance receipts (subset, not extra income)',n(a)],['Recorded invoice refunds paid',n(r)],['Expense payments',n(e)],['Recorded payment movement (not profit; excludes unrecorded movements)',n(p)-n(r)-n(e)]];
  }else if(kind==='medicine'){
-  const docs=await InvoiceModel.aggregate([{$match:{...scope,isLocked:true,status:{$nin:['draft','cancelled']},finalizedAt:date,invoiceType:'pharmacy'}},{$unwind:'$lineItems'},{$match:{'lineItems.itemType':'medicine'}},{$group:{_id:{medicine:'$lineItems.medicineId',name:'$lineItems.description'},qty:{$sum:'$lineItems.quantity'},gross:{$sum:'$lineItems.netAmountPaise'}}},{$sort:{gross:-1}},{$limit:limit}]);
+  const docs=await InvoiceModel.aggregate([{$match:{...scope,isLocked:true,status:{$nin:['draft','cancelled']},finalizedAt:date}},{$unwind:'$lineItems'},{$match:{'lineItems.itemType':'medicine'}},{$group:{_id:{medicine:'$lineItems.medicineId',name:'$lineItems.description'},qty:{$sum:'$lineItems.quantity'},gross:{$sum:'$lineItems.netAmountPaise'}}},{$sort:{gross:-1}},{$limit:limit}]);
   columns=['Medicine','Gross units billed','Gross line sales (₹)'];
   rows=docs.map(d=>[d._id.name,d.qty,d.gross/100]);
  }else if(kind==='payments'){
@@ -68,7 +68,7 @@ router.get('/register',asyncHandler(async(req,res)=>{
   rows=docs.map(d=>[d.expenseNumber,d.expenseDate.toISOString(),d.description,d.paymentMethod,d.status,d.totalAmountPaise/100,d.status==='paid'&&d.paidAt?d.totalAmountPaise/100:0]);
  }else{
   const filter:Record<string,unknown>={...scope,isLocked:true,status:{$nin:['draft','cancelled']},finalizedAt:date};
-  if(kind==='pharmacy')filter.invoiceType='pharmacy';
+  if(kind==='pharmacy')filter['lineItems.itemType']='medicine';
   if(kind==='doctor')filter.doctorId={$exists:true,$ne:null};
   if(kind==='dues')filter.outstandingAmountPaise={$gt:0};
   if(kind==='discounts')filter.$or=[{totalItemDiscountsPaise:{$gt:0}},{invoiceLevelDiscountAmountPaise:{$gt:0}}];
@@ -77,6 +77,9 @@ router.get('/register',asyncHandler(async(req,res)=>{
   if(kind==='discounts'){
    columns=['Invoice','Patient','Item discounts (₹)','Invoice discount (₹)','Billed (₹)'];
    rows=docs.map(d=>[d.invoiceNumber,d.patientNameSnapshot,d.totalItemDiscountsPaise/100,d.invoiceLevelDiscountAmountPaise/100,d.grandTotalPaise/100]);
+  }else if(kind==='pharmacy'){
+   columns=['Invoice','Date','Patient','Type','Medicine units','Gross medicine sales (₹)'];
+   rows=docs.map(d=>{const items=d.lineItems.filter(i=>i.itemType==='medicine');return [d.invoiceNumber,d.finalizedAt?.toISOString()??'',d.patientNameSnapshot,d.invoiceType,items.reduce((n,i)=>n+i.quantity,0),items.reduce((n,i)=>n+i.netAmountPaise,0)/100];});
   }else if(kind==='gst'){
    columns=['Invoice','Date','Taxable value (₹)','CGST (₹)','SGST (₹)','IGST (₹)','GST (₹)','Invoice total (₹)','Credit note amount (₹)'];
    rows=docs.map(d=>[d.invoiceNumber,d.finalizedAt?.toISOString()??'',d.taxableTotalPaise/100,d.cgstTotalPaise/100,d.sgstTotalPaise/100,d.igstTotalPaise/100,d.taxTotalPaise/100,d.grandTotalPaise/100,d.creditNoteAmountPaise/100]);
