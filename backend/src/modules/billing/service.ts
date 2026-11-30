@@ -1,3 +1,4 @@
+import {hasGstRegistration,withoutCollectedGst} from './gstPolicy.js';
 import {getBillingConfig} from '../settings/billingConfig.js';
 import { ClinicSettingsModel } from '../settings/model.js';
 import { a5PrintService } from '../../services/print/a5PrintService.js';
@@ -66,6 +67,9 @@ export class BillingService {
     const lineItems: any[] = [];
     if (!Array.isArray(input.items) || input.items.length === 0 || input.items.length > 100) throw new BadRequestError('Add between 1 and 100 billing items');
     if (input.invoiceLevelDiscountValue != null && (!Number.isSafeInteger(input.invoiceLevelDiscountValue) || input.invoiceLevelDiscountValue < 0)) throw new BadRequestError('Invalid discount');
+    const clinic=await Clinic.findById(clinicId).select('gstin').lean();
+    if(!clinic)throw new NotFoundError('Clinic profile');
+    const gstRegistered=hasGstRegistration(clinic.gstin);
     for (const item of input.items) {
       if (!Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > 10000 || !Number.isSafeInteger(item.unitPricePaise) || item.unitPricePaise < 0) throw new BadRequestError('Invalid quantity or price');
       if (item.itemType === 'medicine') {
@@ -87,12 +91,11 @@ export class BillingService {
         item.isTaxInclusive=service.isTaxInclusive;
         item.hsnSacCode=service.sacHsnCode;
       } else throw new BadRequestError('Select a valid service or medicine');
+      if(!gstRegistered)Object.assign(item,withoutCollectedGst());
       const rate=item.taxRateBps??0;
       const cgst=item.cgstRateBps??0,sgst=item.sgstRateBps??0,igst=item.igstRateBps??0;
       if (![rate,cgst,sgst,igst].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=10000) || cgst+sgst+igst!==rate || (igst>0&&(cgst>0||sgst>0)) || cgst!==sgst) throw new BadRequestError('Select a valid GST breakdown');
       if(rate>0){
-        const clinic=await Clinic.findById(clinicId).select('gstin').lean();
-        if(!clinic?.gstin)throw new BadRequestError('Configure verified clinic GST registration before taxable billing');
         if((input.invoiceLevelDiscountValue??0)>0)throw new BadRequestError('Invoice-level discount on taxable items is not enabled until tax allocation is verified');
       }
       const calc = calculateLineItem({
@@ -134,7 +137,7 @@ export class BillingService {
     if (!validation.valid) {
       throw new BadRequestError(validation.errors.join('; '));
     }
-    return { lineItems, totals, amountInWords: amountInWords(totals.grandTotalPaise) };
+    return { lineItems, totals, gstRegistered, amountInWords: amountInWords(totals.grandTotalPaise) };
   }
 
   // ============================================================================
@@ -190,6 +193,7 @@ export class BillingService {
       invoiceNumber,
       financialYear,
       invoiceType: kind,
+      gstRegisteredAtBilling: calculation.gstRegistered,
       patientId: input.patientId,
       patientUhidSnapshot: patient.uhid || '',
       patientNameSnapshot: patient.name,
@@ -274,6 +278,8 @@ export class BillingService {
 
       const issuer=await Clinic.findById(clinicId).select('name address city state postalCode primaryMobile primaryEmail gstin registrationNumber logoUrl').session(session).lean();
       if(!issuer)throw new NotFoundError('Clinic profile');
+      const gstRegistered=hasGstRegistration(issuer.gstin);
+      if((invoice.gstRegisteredAtBilling!==undefined&&invoice.gstRegisteredAtBilling!==gstRegistered)||(!gstRegistered&&invoice.taxTotalPaise>0))throw new ConflictError('GST registration changed. Create a new bill using the current clinic settings.');
       const documentSettings=await ClinicSettingsModel.findOne({clinicId,scope:'clinic'}).session(session).lean();
       const printSettings=await a5PrintService.getPrintSettings(clinicId,branchId);
       const billingConfig=await getBillingConfig(clinicId);
