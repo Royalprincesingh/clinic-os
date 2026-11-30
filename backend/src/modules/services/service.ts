@@ -4,8 +4,9 @@ import { ClinicServiceModel } from './model.js';
 import type { CreateServiceDto, UpdateServiceDto } from './types.js';
 
 export class ServicesCatalogService {
-  async list(tenantId: string, branchId: string, pagination: PaginationParams) {
+  async list(tenantId: string, branchId: string, pagination: PaginationParams, category?:string) {
     const filter: Record<string, unknown> = { clinicId:tenantId, $or:[{branchId},{branchId:null}], status:{$ne:'archived'} };
+    if(category)filter.category=category;
     if (pagination.search) {
       const term=pagination.search.slice(0,120).replace(/[.*+?^${}()|[\]\\]/g, ch => '\\'+ch);
       filter.$and = [{$or:[
