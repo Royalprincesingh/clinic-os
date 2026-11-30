@@ -21,31 +21,19 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 export default function PaymentsListPage() {
   const [page, setPage] = React.useState(1);
-  const [receiptError,setReceiptError]=React.useState('');
-  async function downloadReceipt(id:string){try{setReceiptError('');const blob=await api.downloadPaymentReceiptPdf(id);const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='receipt-'+id+'.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){setReceiptError(e instanceof Error?e.message:String(e));}}
+  const [receiptError,setReceiptError]=React.useState(''),[busy,setBusy]=React.useState('');
+  async function downloadReceipt(id:string){if(busy)return;setBusy(id);try{setReceiptError('');const blob=await api.downloadPaymentReceiptPdf(id);const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='receipt-'+id+'.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){setReceiptError(e instanceof Error?e.message:String(e));}finally{setBusy('');}}
   const [search, setSearch] = React.useState('');
   const [selectedMethod, setSelectedMethod] = React.useState('all');
 
-  const { data: paymentsData, isLoading, refetch } = useQuery({
-    queryKey: ['payments-list', page],
-    queryFn: () => api.listPayments({ page, limit: 20 })
+  const [term,setTerm]=React.useState('');
+  React.useEffect(()=>{const t=window.setTimeout(()=>{setTerm(search.trim());setPage(1);},300);return()=>window.clearTimeout(t);},[search]);
+  const {data:paymentsData,isLoading,isFetching,isError,error,refetch}=useQuery({
+    queryKey:['payments-list',page,term,selectedMethod],
+    queryFn:()=>api.listPayments({page,limit:20,search:term,method:selectedMethod==='all'?undefined:selectedMethod})
   });
-
-  const payments = paymentsData?.data || [];
-
-  const filteredPayments = payments.filter((p: any) => {
-    if (selectedMethod !== 'all' && p.paymentMethod !== selectedMethod) {
-      return false;
-    }
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      const matchReceipt = (p.paymentNumber??p.receiptNumber)?.toLowerCase().includes(q);
-      const matchPatient = p.patientName?.toLowerCase().includes(q) || p.patientId?.name?.toLowerCase().includes(q);
-      const matchRef = (p.referenceNumber??p.transactionReference)?.toLowerCase().includes(q);
-      if (!matchReceipt && !matchPatient && !matchRef) return false;
-    }
-    return true;
-  });
+  const filteredPayments=paymentsData?.data??[];
+  const meta=paymentsData?.meta;
 
   return (
     <div className="space-y-6 pb-12">
@@ -59,7 +47,7 @@ export default function PaymentsListPage() {
         ]}
       />
 
-      {receiptError&&<p role="alert" className="text-red-700">{receiptError}</p>}
+      {isError&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">{error.message} <button className="underline" onClick={()=>void refetch()}>Retry</button></p>}{receiptError&&<p role="alert" className="text-red-700">{receiptError}</p>}
       <div className="flex flex-wrap justify-end gap-2"><Link className="rounded-lg border border-[#233876] px-4 py-2 text-sm text-[#233876]" to="/clinic/billing/advances">Patient advances</Link><Link className="rounded-lg border border-[#233876] px-4 py-2 text-sm font-medium text-[#233876]" to="/clinic/billing/day-closing">Cash closing</Link></div>
       {/* Filter and Search Bar */}
       <Card className="border border-slate-200 bg-white shadow-xs rounded-xl">
@@ -79,7 +67,7 @@ export default function PaymentsListPage() {
             <div className="flex items-center gap-2">
               <select
                 value={selectedMethod}
-                onChange={(e) => setSelectedMethod(e.target.value)}
+                onChange={(e) => {setSelectedMethod(e.target.value);setPage(1);}}
                 className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#233876]"
               >
                 <option value="all">All Payment Modes</option>
@@ -143,7 +131,7 @@ export default function PaymentsListPage() {
                       {p.referenceNumber || p.transactionReference || '—'}
                     </td>
                     <td className="px-5 py-3.5 text-right font-bold text-emerald-700">
-                      {formatPaise(p.amountPaise || (p.amount ? p.amount * 100 : 0))}
+                      {Number.isSafeInteger(p.amountPaise)?formatPaise(p.amountPaise):'—'}
                     </td>
                     <td className="px-5 py-3.5 text-center">
                       <Badge
@@ -154,14 +142,14 @@ export default function PaymentsListPage() {
                             : 'bg-amber-50 text-amber-700 border-amber-200 text-[10px]'
                         }
                       >
-                        {p.status || 'settled'}
+                        {p.status || 'Needs review'}
                       </Badge>
                     </td>
                     <td className="px-5 py-3.5 text-right">
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => void downloadReceipt(p._id)}
+                        disabled={!!busy||!['captured','settled'].includes(p.status)} onClick={() => void downloadReceipt(p._id)}
                         className="h-7 px-2 text-xs text-[#233876] hover:bg-[#E6EDFC]"
                       >
                         <Printer className="w-3.5 h-3.5 mr-1" />
@@ -181,6 +169,7 @@ export default function PaymentsListPage() {
           </table>
         </div>
       </Card>
+      <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-sm text-slate-500">{meta?.total??0} payments · Page {page} of {meta?.totalPages??1}</span><div className="flex gap-2"><Button variant="outline" disabled={page<=1||isFetching} onClick={()=>setPage(p=>p-1)}>Previous</Button><Button variant="outline" disabled={!meta?.hasNextPage||isFetching} onClick={()=>setPage(p=>p+1)}>Next</Button><Button variant="outline" disabled={isFetching} onClick={()=>void refetch()}>Refresh</Button></div></div>
     </div>
   );
 }
