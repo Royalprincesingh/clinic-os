@@ -6,7 +6,7 @@ import { paymentsService } from './service.js';
 
 export const listPaymentsController = asyncHandler(async (req: Request, res: Response) => {
   const pagination = parsePagination(req.query as Record<string, unknown>);
-  const result = await paymentsService.list(req.tenantId!, req.branchId!, pagination);
+  const result = await paymentsService.list(req.tenantId!, req.branchId!, pagination,typeof req.query.method==='string'?req.query.method:undefined);
   sendSuccess(res, result.items, { meta: result.meta });
 });
 
