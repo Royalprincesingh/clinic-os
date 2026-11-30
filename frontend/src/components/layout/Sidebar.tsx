@@ -90,7 +90,7 @@ export const SIDEBAR_NAV_GROUPS: NavGroupConfig[] = [
         label: 'Create Bill',
         to: '/clinic/billing/invoice/new',
         icon: Plus,
-        permissions: [PERMISSIONS.BILLING_WRITE]
+        permissions: [PERMISSIONS.BILLING_READ,PERMISSIONS.BILLING_WRITE]
       },
       {
         label: 'All Bills',
@@ -103,13 +103,13 @@ export const SIDEBAR_NAV_GROUPS: NavGroupConfig[] = [
         label: 'Payments',
         to: '/clinic/billing/payments',
         icon: CreditCard,
-        permissions: [PERMISSIONS.PAYMENTS_COLLECT, PERMISSIONS.BILLING_READ]
+        permissions: [PERMISSIONS.BILLING_READ]
       },
       {
         label: 'Pending Dues',
         to: '/clinic/billing/pending-dues',
         icon: Clock,
-        permissions: [PERMISSIONS.PAYMENTS_COLLECT, PERMISSIONS.BILLING_READ]
+        permissions: [PERMISSIONS.BILLING_READ]
       },
       {
         label: 'Refunds',
@@ -169,7 +169,7 @@ export const SIDEBAR_NAV_GROUPS: NavGroupConfig[] = [
         label: 'Users & Permissions',
         to: '/clinic/users',
         icon: UserCog,
-        permissions: [PERMISSIONS.USERS_READ, PERMISSIONS.ROLES_MANAGE]
+        permissions: [PERMISSIONS.USERS_READ]
       },
       {
         label: 'Settings',
@@ -196,7 +196,7 @@ function SidebarNavContent({
       if (!item.permissions || item.permissions.length === 0) return true;
       if (!user) return false;
       if (user.role === 'clinic_owner') return true;
-      return item.permissions.some((p) => (user.permissions ?? []).includes(p));
+      return item.permissions.every((p) => (user.permissions ?? []).includes(p));
     });
     return { ...group, items };
   }).filter((group) => group.items.length > 0);
@@ -217,7 +217,7 @@ function SidebarNavContent({
                         ? false
                         : user.role === 'clinic_owner'
                           ? true
-                          : item.permissions.some((p) =>
+                          : item.permissions.every((p) =>
                               (user.permissions ?? []).includes(p)
                             );
                   return (
