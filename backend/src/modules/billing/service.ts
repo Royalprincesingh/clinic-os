@@ -372,6 +372,7 @@ export class BillingService {
     const filter: any = { clinicId, branchId, archivedAt: null };
     if (filters.status) filter.status = filters.status;
     if (filters.paymentStatus) filter.paymentStatus = filters.paymentStatus;
+    if(filters.refundable){filter.isLocked=true;filter.status={$in:['paid','partially_paid','partially_refunded','refunded']};filter.paidAmountPaise={$type:'number'};filter.refundedAmountPaise={$type:'number'};filter.$expr={$gt:['$paidAmountPaise','$refundedAmountPaise']};}
     if (filters.invoiceType) filter.invoiceType = filters.invoiceType;
     if (filters.doctorId) filter.doctorId = filters.doctorId;
     if (filters.patientId) filter.patientId = filters.patientId;
