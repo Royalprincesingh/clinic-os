@@ -14,18 +14,19 @@ export function AppShell() {
   const setCommandPaletteOpen = useUiStore((s) => s.setCommandPaletteOpen);
 
   return (
-    <div className="flex min-h-screen bg-[#F5F7FC] text-ink">
+    <div className="flex min-h-screen w-full min-w-0 max-w-full bg-[#F5F7FC] text-ink">
       <Sidebar />
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex w-0 min-w-0 flex-1 flex-col">
         <Header />
 
-        <main className="flex-1 min-w-0 px-4 py-5 sm:px-6 lg:px-8">
-          <div className="mx-auto w-full max-w-[1600px]">
+        <main className="flex-1 min-w-0 max-w-full overflow-x-auto px-3 py-4 sm:px-5 xl:px-8">
+          <div className="mx-auto w-full min-w-0 max-w-[1600px]">
             <ErrorBoundary key={location.pathname}>
               <React.Suspense fallback={<LoadingPage />}>
                 <motion.div
                   key={location.pathname}
+                  className="min-w-0 max-w-full"
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.16, ease: 'easeOut' }}
