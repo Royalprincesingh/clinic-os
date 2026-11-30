@@ -6,9 +6,7 @@ import { accountsService } from '../modules/accounts/service.js';
 import { expensesService } from '../modules/expenses/service.js';
 import { Account, JournalEntry, AccountingPeriod } from '../modules/accounts/model.js';
 import { Expense, ExpenseCategory } from '../modules/expenses/model.js';
-import { Invoice } from '../modules/billing/model.js';
 import { Payment } from '../modules/payments/model.js';
-import { PatientModel } from '../modules/patients/model.js';
 import { UserModel } from '../modules/users/model.js';
 
 async function seedPhase7() {
@@ -216,87 +214,7 @@ async function seedPhase7() {
     console.log('✅ 10 balanced double-entry journal entries posted successfully!');
   }
 
-  console.log('5. Seeding Pending Dues Invoices...');
-  const patientAarav = await PatientModel.findOne({ uhid: 'PT-000001' });
-  const patientSunita = await PatientModel.findOne({ uhid: 'PT-000004' });
-
-  if (patientAarav) {
-    await Invoice.findOneAndUpdate(
-      { clinicId, invoiceNumber: 'INV-DUE-001' },
-      {
-        clinicId: new Types.ObjectId(clinicId),
-        branchId: new Types.ObjectId(branchId),
-        tenantId,
-        invoiceNumber: 'INV-DUE-001',
-        patientId: patientAarav._id,
-        patientName: patientAarav.name,
-        patientPhone: patientAarav.mobile,
-        items: [
-          {
-            description: 'Comprehensive Health Checkup Package',
-            itemType: 'package',
-            quantity: 1,
-            unitPricePaise: 500000,
-            totalPaise: 500000,
-            taxRatePercent: 0,
-            taxPaise: 0,
-            discountPaise: 0,
-            netAmountPaise: 500000
-          }
-        ],
-        subtotalPaise: 500000,
-        taxAmountPaise: 0,
-        discountAmountPaise: 0,
-        totalAmountPaise: 500000,
-        paidAmountPaise: 200000,
-        dueAmountPaise: 300000,
-        paymentStatus: 'partial',
-        status: 'issued',
-        issueDate: dayjs().subtract(14, 'day').toDate(),
-        dueDate: dayjs().add(16, 'day').toDate()
-      },
-      { upsert: true, new: true }
-    );
-  }
-
-  if (patientSunita) {
-    await Invoice.findOneAndUpdate(
-      { clinicId, invoiceNumber: 'INV-DUE-002' },
-      {
-        clinicId: new Types.ObjectId(clinicId),
-        branchId: new Types.ObjectId(branchId),
-        tenantId,
-        invoiceNumber: 'INV-DUE-002',
-        patientId: patientSunita._id,
-        patientName: patientSunita.name,
-        patientPhone: patientSunita.mobile,
-        items: [
-          {
-            description: 'Pulmonary Function & Spirometry Test',
-            itemType: 'procedure',
-            quantity: 1,
-            unitPricePaise: 450000,
-            totalPaise: 450000,
-            taxRatePercent: 0,
-            taxPaise: 0,
-            discountPaise: 0,
-            netAmountPaise: 450000
-          }
-        ],
-        subtotalPaise: 450000,
-        taxAmountPaise: 0,
-        discountAmountPaise: 0,
-        totalAmountPaise: 450000,
-        paidAmountPaise: 0,
-        dueAmountPaise: 450000,
-        paymentStatus: 'unpaid',
-        status: 'issued',
-        issueDate: dayjs().subtract(42, 'day').toDate(),
-        dueDate: dayjs().subtract(12, 'day').toDate()
-      },
-      { upsert: true, new: true }
-    );
-  }
+  console.log('5. Skipping obsolete demo invoices. Use Create Bill for new records; existing legacy records are retained for review.');
 
   console.log('6. Seeding sample registered expenses...');
   const existingExp = await Expense.countDocuments({ clinicId });
