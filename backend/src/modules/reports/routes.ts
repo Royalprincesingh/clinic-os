@@ -69,6 +69,7 @@ router.get('/register',asyncHandler(async(req,res)=>{
  }else{
   const filter:Record<string,unknown>={...scope,isLocked:true,status:{$nin:['draft','cancelled']},finalizedAt:date};
   if(kind==='pharmacy')filter['lineItems.itemType']='medicine';
+  if(kind==='gst')filter.gstRegisteredAtBilling={$ne:false};
   if(kind==='doctor')filter.doctorId={$exists:true,$ne:null};
   if(kind==='dues')filter.outstandingAmountPaise={$gt:0};
   if(kind==='discounts')filter.$or=[{totalItemDiscountsPaise:{$gt:0}},{invoiceLevelDiscountAmountPaise:{$gt:0}}];
