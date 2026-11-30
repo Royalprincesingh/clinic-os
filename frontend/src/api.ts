@@ -1371,7 +1371,7 @@ export const billingApi = {
     page?: number; limit?: number; status?: string; paymentStatus?: string;
     invoiceType?: string; doctorId?: string; patientId?: string;
     startDate?: string; endDate?: string; minAmount?: string; maxAmount?: string;
-    search?: string; sortBy?: string; sortOrder?: 'asc' | 'desc';
+    search?: string; sortBy?: string; sortOrder?: 'asc' | 'desc'; refundable?: boolean;
   } = {}): Promise<{ data: InvoiceRecord[]; meta: PaginationMeta }> {
     const query = new URLSearchParams();
     if (params.page) query.set('page', String(params.page));
@@ -1388,6 +1388,7 @@ export const billingApi = {
     if (params.search) query.set('search', params.search);
     if (params.sortBy) query.set('sortBy', params.sortBy);
     if (params.sortOrder) query.set('sortOrder', params.sortOrder);
+    if(params.refundable)query.set('refundable','true');
     return request<{ data: InvoiceRecord[]; meta: PaginationMeta }>(`/billing?${query.toString()}`);
   },
 
