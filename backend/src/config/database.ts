@@ -53,7 +53,8 @@ function buildConnectOptions(): ConnectOptions {
     heartbeatFrequencyMS: 10_000,
     retryWrites: true,
     w: 'majority',
-    readPreference: 'primaryPreferred'
+    // Financial transactions and consistent post-write reads require primary.
+    readPreference: 'primary'
   };
 
   if (config.db.replicaSet) {

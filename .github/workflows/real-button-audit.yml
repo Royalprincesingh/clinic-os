@@ -1,0 +1,57 @@
+name: Real database button audit
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLINIC_ISOLATED_E2E: '1'
+      CORS_ORIGINS: 'http://127.0.0.1:4000,http://localhost:4000'
+      CLINIC_TEST_PASSWORD: 'Admin@1234'
+      MONGODB_URI: 'mongodb://127.0.0.1:27017/clinic_os_e2e_test?replicaSet=rs0&directConnection=true'
+      REDIS_URL: 'redis://127.0.0.1:6379'
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+      RATE_LIMIT_MAX_REQUESTS: '5000'
+      WHATSAPP_PROVIDER: disabled
+      SMS_PROVIDER: disabled
+      PAYMENT_GATEWAY: disabled
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - run: npm exec -w @clinic-os/frontend -- playwright install --with-deps chromium
+      - name: Start isolated Mongo and Redis
+        run: |
+          docker run -d --name clinic-e2e-mongo -p 127.0.0.1:27017:27017 mongo:8.0 --replSet rs0 --bind_ip_all
+          docker run -d --name clinic-e2e-redis -p 127.0.0.1:6379:6379 redis:7.4-alpine
+          for i in $(seq 1 60); do docker exec clinic-e2e-mongo mongosh --quiet --eval "db.adminCommand('ping').ok" && break; sleep 2; done
+          docker exec clinic-e2e-mongo mongosh --quiet --eval "rs.initiate({_id:'rs0',members:[{_id:0,host:'127.0.0.1:27017'}]})"
+          for i in $(seq 1 60); do docker exec clinic-e2e-mongo mongosh --quiet --eval "if(!db.hello().isWritablePrimary) quit(1)" && break; sleep 2; done
+          docker exec clinic-e2e-mongo mongosh --quiet --eval "if(!db.hello().isWritablePrimary) quit(1)"
+      - name: Seed only test clinic and start backend
+        run: |
+          npm exec -w @clinic-os/backend -- tsx src/scripts/seedE2E.ts
+          export PUPPETEER_EXECUTABLE_PATH="$(node --input-type=module -e "import {chromium} from 'playwright'; console.log(chromium.executablePath())")"
+          npm start > /tmp/clinic-backend.log 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:4000/health/ready && exit 0; sleep 2; done
+          cat /tmp/clinic-backend.log
+          exit 1
+      - name: Click buttons and verify actual records
+        run: node frontend/scripts/real-button-audit.mjs
+      - name: Upload test report and failure screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-button-audit
+          path: |
+            e2e-results.json
+            e2e-*.png
+            /tmp/clinic-backend.log
+          if-no-files-found: ignore

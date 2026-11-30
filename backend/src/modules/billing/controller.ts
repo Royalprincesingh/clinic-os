@@ -37,7 +37,8 @@ export const listInvoicesController = asyncHandler(async (req: Request, res: Res
     startDate: req.query.startDate as string,
     endDate: req.query.endDate as string,
     minAmount: req.query.minAmount as string,
-    maxAmount: req.query.maxAmount as string
+    maxAmount: req.query.maxAmount as string,
+    refundable: req.query.refundable === 'true'
   };
   const result = await billingService.listInvoices(req.tenantId!, req.branchId!, pagination, filters);
   sendSuccess(res, result.items, { meta: result.meta });
