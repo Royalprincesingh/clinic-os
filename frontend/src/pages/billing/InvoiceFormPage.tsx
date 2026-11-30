@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Check, Download, FileText, Minus, Plus, ReceiptText, Search, Trash2, UserRound, X } from 'lucide-react';
+import { ArrowLeft, Check, Download, Printer, Minus, Plus, ReceiptText, Search, Trash2, UserRound, X } from 'lucide-react';
 import { billingApi, patientApi, doctorApi, request, type CreateInvoicePayload, type InvoiceRecord, type PatientRecord, type CreatePatientPayload } from '@/api';
 import {useAuth} from '@/hooks/useAuth';
 import {PERMISSIONS} from '@clinic-os/permissions';
@@ -27,9 +27,10 @@ export default function InvoiceFormPage(){
  const [patientModal,setPatientModal]=useState(false),[newPatient,setNewPatient]=useState<CreatePatientPayload>(blankPatient);
  const [doctorId,setDoctorId]=useState(''),[itemSearch,setItemSearch]=useState(''),[itemOpen,setItemOpen]=useState(false);
  const [items,setItems]=useState<Item[]>([]),[gstMode,setGstMode]=useState('local'),[discount,setDiscount]=useState('0');
- const [method,setMethod]=useState('cash'),[paid,setPaid]=useState('0'),[secondPaid,setSecondPaid]=useState('0'),[reference,setReference]=useState(''),[cashSessionId,setCashSessionId]=useState('');
+ const [method,setMethod]=useState('unpaid'),[paid,setPaid]=useState('0'),[secondPaid,setSecondPaid]=useState('0'),[reference,setReference]=useState(''),[cashSessionId,setCashSessionId]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState<InvoiceRecord|null>(null),[uncertain,setUncertain]=useState(false);
- const gate=useRef(false);
+ const gate=useRef(false),printGate=useRef(false);
+ const [printing,setPrinting]=useState(false);
  const term=useDebounced(search.trim()),catalogueTerm=useDebounced(itemSearch.trim());
  const locked=busy||!!saved||uncertain;
  const patients=useQuery({queryKey:['bill-patients',term],queryFn:()=>patientApi.list({search:term,limit:15,status:'active'}),enabled:patientOpen&&!locked});
@@ -52,7 +53,7 @@ export default function InvoiceFormPage(){
  const calc=useQuery({queryKey:['invoice-calculation',gstRegistered,calcKey],queryFn:()=>billingApi.calculateInvoice(JSON.parse(calcKey) as CreateInvoicePayload),enabled:gstRegistered!==undefined&&!!items.length&&!locked&&calcKey===JSON.stringify(payload)&&Number(discount)>=0,retry:false});
  const current=calcKey===JSON.stringify(payload)&&!calc.isFetching&&!calc.isError&&calc.data?.gstRegistered===gstRegistered?calc.data:undefined;
  const total=saved?.grandTotalPaise??current?.totals.grandTotalPaise;
- const received=Math.round((Number(paid||0)+(method==='split'?Number(secondPaid||0):0))*100);
+ const received=method==='unpaid'?0:Math.round((Number(paid||0)+(method==='split'?Number(secondPaid||0):0))*100);
  const due=total===undefined?undefined:Math.max(0,total-received);
  const canSave=gstRegistered!==undefined&&!taxStatus.isError&&!!paymentConfig.data&&allowedMethod&&!!patient&&items.length>0&&!!current&&!locked&&Number.isSafeInteger(received)&&received>=0&&received<=current.totals.grandTotalPaise;
  const medicineItems:Item[]=(medicines.data??[]).filter(m=>m.status==='active'&&[m.name,m.sku,m.genericName??''].join(' ').toLowerCase().includes(itemSearch.trim().toLowerCase())).slice(0,30).map(m=>({medicineId:m._id,itemType:'medicine',description:m.name,quantity:1,unitPricePaise:m.defaultSellingPricePaise,taxRateBps:Math.round(m.gstRatePercent*100),isTaxInclusive:true,hsnSacCode:m.hsnCode}));
@@ -63,11 +64,19 @@ export default function InvoiceFormPage(){
  function quantity(index:number,value:number){setItems(prev=>prev.map((i,n)=>n===index?{...i,quantity:Math.min(10000,Math.max(1,Math.floor(value)||1))}:i));}
 
  async function download(invoice:InvoiceRecord){const blob=await billingApi.downloadInvoicePdf(invoice._id);const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=invoice.invoiceNumber+'.pdf';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),60000);}
- async function save(withPdf:boolean){
+ function openPrintWindow(){const win=window.open('','_blank');if(win){win.opener=null;win.document.title='Preparing bill';win.document.body.textContent='Preparing bill for printing…';}return win;}
+ async function showPrint(invoice:InvoiceRecord,win:Window|null){
+  if(printGate.current){win?.close();return;}printGate.current=true;setPrinting(true);
+  try{const blob=await billingApi.downloadInvoicePdf(invoice._id);const url=URL.createObjectURL(blob);if(win&&!win.closed){win.location.replace(url);window.setTimeout(()=>URL.revokeObjectURL(url),600000);}else{const a=document.createElement('a');a.href=url;a.download=invoice.invoiceNumber+'.pdf';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),60000);setError('Bill saved. Print window was blocked or closed; the PDF was downloaded instead. Open it to print, or use Print again.');}}
+  catch(e){win?.close();setError('Bill already saved. Printing failed: '+(e instanceof Error?e.message:String(e))+'. Use Print again; do not create another bill.');}
+  finally{printGate.current=false;setPrinting(false);}
+ }
+ async function saveAndPrint(){
   if(gate.current||locked||!canSave)return;gate.current=true;setBusy(true);setError('');
+  const printWindow=openPrintWindow();
   let attempted=false;
   try{
-   const amount=Number(paid||0),second=method==='split'?Number(secondPaid||0):0;
+   const amount=method==='unpaid'?0:Number(paid||0),second=method==='split'?Number(secondPaid||0):0;
    if(!Number.isFinite(amount)||!Number.isFinite(second)||amount<0||second<0)throw Error('Invalid received amount');
    if(amount+second>0&&!can(PERMISSIONS.PAYMENTS_COLLECT))throw Error('You do not have permission to collect payments');
    if(method==='split'&&(amount<=0||second<=0))throw Error('Enter cash and UPI amounts');
@@ -84,14 +93,14 @@ export default function InvoiceFormPage(){
     else await billingApi.recordPayment({invoiceId:finalized._id,patientId:payload.patientId,amount,method,transactionReference:reference.trim()||undefined,cashSessionId:method==='cash'?cashSessionId||undefined:undefined});
     finalized=await billingApi.getInvoice(finalized._id);setSaved(finalized);
    }
-   if(withPdf)await download(finalized);
-  }catch(e){setError((e instanceof Error?e.message:String(e))+(attempted?' — check All Bills and Payments before retrying.':''));if(attempted)setUncertain(true);}
+   await showPrint(finalized,printWindow);
+  }catch(e){printWindow?.close();setError((e instanceof Error?e.message:String(e))+(attempted?' — check All Bills and Payments before retrying.':''));if(attempted)setUncertain(true);}
   finally{gate.current=false;setBusy(false);void qc.invalidateQueries();}
  }
- function reset(){setSaved(null);setUncertain(false);setItems([]);setPatient(null);setDoctorId('');setSearch('');setItemSearch('');setDiscount('0');setPaid('0');setSecondPaid('0');setReference('');setError('');}
+ function reset(){setSaved(null);setUncertain(false);setItems([]);setPatient(null);setDoctorId('');setSearch('');setItemSearch('');setDiscount('0');setMethod('unpaid');setPaid('0');setSecondPaid('0');setReference('');setCashSessionId('');setError('');}
 
  return <section className="mx-auto max-w-[1440px] space-y-5 pb-8">
-  <header className="flex flex-wrap items-center justify-between gap-3"><div><div className="mb-1 text-xs font-medium text-slate-500">Billing / New invoice</div><h1 className="text-2xl font-bold tracking-tight text-[#233876]">Create bill</h1><p className="mt-1 text-sm text-slate-500">Select a patient, add billing items and collect payment.</p></div><Link className={secondary} to="/clinic/billing"><ArrowLeft size={16}/> All bills</Link></header>
+  <header className="flex flex-wrap items-center justify-between gap-3"><div><div className="mb-1 text-xs font-medium text-slate-500">Billing / New invoice</div><h1 className="text-2xl font-bold tracking-tight text-[#233876]">Create bill</h1><p className="mt-1 text-sm text-slate-500">Select patient, add items and print the bill.</p></div><Link className={secondary} to="/clinic/billing"><ArrowLeft size={16}/> All bills</Link></header>
   <ErrorLine error={error}/><ErrorLine error={initialPatient.error}/>
   <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_350px] 2xl:grid-cols-[minmax(0,1fr)_390px] items-start">
    <div className="min-w-0 space-y-4">
@@ -107,7 +116,7 @@ export default function InvoiceFormPage(){
     </div>
    </div>
    <aside className="min-w-0 space-y-4 xl:sticky xl:top-20">
-    <div className={card+' overflow-hidden'}><div className="border-b px-5 py-4"><SectionTitle number="03" title="Payment summary" description="Review the total and confirm payment."/></div><div className="space-y-4 p-5">
+    <div className={card+' overflow-hidden'}><div className="border-b px-5 py-4"><SectionTitle number="03" title="Payment summary" description="Confirm received payment, then print."/></div><div className="space-y-4 p-5">
      {gstRegistered===false?<p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">Regular bill · GST not collected (clinic GSTIN not configured).</p>:gstRegistered===true?<label className={label}>GST place of supply<select className={field} disabled={locked} value={gstMode} onChange={e=>setGstMode(e.target.value)}><option value="local">Within state · CGST + SGST</option><option value="interstate">Interstate · IGST</option></select></label>:<p className="text-xs text-slate-500">Checking clinic GST status…</p>}<ErrorLine error={taxStatus.error}/>
      <label className={label}>Discount (₹)<input className={field} type="number" min="0" step=".01" value={taxable?'0':discount} disabled={locked||taxable} onChange={e=>setDiscount(e.target.value)}/>{taxable&&<span className="block text-xs font-normal text-slate-500">Invoice discount is unavailable on taxable items.</span>}</label>
      <div className="space-y-2 rounded-lg bg-[#F5F7FC] p-4 text-sm"><div className="flex justify-between text-slate-600"><span>Subtotal</span><span>{current?money(current.totals.subtotalPaise):items.length?'—':money(0)}</span></div><div className="flex justify-between text-slate-600"><span>Discount</span><span>{current?money(current.totals.totalDiscountPaise):items.length?'—':money(0)}</span></div><div className="flex justify-between text-slate-600"><span>{gstRegistered===false?'GST not collected':'GST'}</span><span>{current?money(current.totals.taxTotalPaise):items.length?'—':money(0)}</span></div><div className="flex items-center justify-between border-t border-[#DFE5F0] pt-3"><span className="font-semibold text-[#172554]">Total payable</span><span className="text-2xl font-bold tracking-tight text-[#233876]">{total!==undefined?money(total):items.length?'—':money(0)}</span></div>{items.length>0&&!current&&!saved&&<p className="text-xs text-slate-500">{calc.isError?'Calculation unavailable':'Updating server total…'}</p>}</div>
@@ -115,8 +124,8 @@ export default function InvoiceFormPage(){
      <div><p className="mb-2 text-xs font-semibold text-slate-600">Payment method</p><div className="grid grid-cols-2 gap-2">{[['cash','Cash'],['upi','UPI'],['card','Card'],['bank_transfer','Bank'],['split','Cash + UPI'],['unpaid','Pay later']].map(([v,t])=><button key={v} type="button" disabled={locked||(!can(PERMISSIONS.PAYMENTS_COLLECT)&&v!=='unpaid')||(v!=='unpaid'&&(v==='split'?!(methods.includes('cash')&&methods.includes('upi')):!methods.includes(v!)))} aria-pressed={method===v} className={'min-h-10 rounded-lg border px-2 py-2 text-xs font-semibold '+(method===v?'border-[#233876] bg-[#E6EDFC] text-[#233876]':'border-slate-200 text-slate-600 hover:bg-slate-50')} onClick={()=>{setMethod(v!);setPaid('0');setSecondPaid('0');setReference('');}}>{t}</button>)}</div></div>
      {paymentConfig.isError&&<ErrorLine error={paymentConfig.error}/>} {(method==='upi'||method==='split')&&paymentConfig.data?.upiId&&<div className="rounded-lg bg-[#F5F7FC] p-3 text-sm"><p>UPI: {paymentConfig.data.upiId}</p>{paymentConfig.data.upiQrImage&&<img src={paymentConfig.data.upiQrImage} alt="Configured merchant UPI QR" className="mx-auto my-2 h-40 w-40 object-contain"/>}{total!==undefined&&<a className="underline text-[#233876]" href={'upi://pay?'+new URLSearchParams({pa:paymentConfig.data.upiId,pn:paymentConfig.data.upiPayee||'Clinic',am:(method==='split'?Number(secondPaid||0):Number(paid||0)).toFixed(2),cu:'INR'})}>Open UPI app</a>}<p className="text-xs text-slate-500">Verify actual payment before recording.</p></div>}{method!=='unpaid'&&<><label className={label}>{method==='split'?'Cash received (₹)':'Received amount (₹)'}<input className={field} type="number" min="0" step=".01" disabled={locked} value={paid} onChange={e=>setPaid(e.target.value)}/></label>{method!=='split'&&total!==undefined&&<button className="text-xs font-semibold text-[#233876] underline" disabled={locked} onClick={()=>setPaid(String(total/100))}>Set full payment</button>}{method==='split'&&<label className={label}>UPI received (₹)<input className={field} type="number" min="0" step=".01" disabled={locked} value={secondPaid} onChange={e=>setSecondPaid(e.target.value)}/></label>}{(method==='cash'||method==='split')&&<label className={label}>Cash drawer<select className={field} value={cashSessionId} disabled={locked} onChange={e=>setCashSessionId(e.target.value)}><option value="">No drawer · reconcile manually</option>{(sessions.data??[]).filter(s=>s.status==='open').map(s=><option key={s._id} value={s._id}>{s.counterName} · {s.sessionNumber}</option>)}</select><ErrorLine error={sessions.error}/></label>}{method!=='cash'&&<label className={label}>Confirmed payment reference<input className={field} value={reference} disabled={locked} onChange={e=>setReference(e.target.value)}/></label>}</>}
      <div className="flex justify-between border-t pt-3 text-sm"><span className="font-medium text-slate-600">Balance due</span><strong className="text-amber-700">{saved?money(saved.outstandingAmountPaise):due===undefined?'—':money(due)}</strong></div>
-     {!saved&&!uncertain&&<div className="grid gap-2"><button className={primary+' w-full'} disabled={!canSave} onClick={()=>void save(false)}><Check size={17}/>{busy?'Saving…':'Save bill'}</button><button className={secondary+' w-full'} disabled={!canSave} onClick={()=>void save(true)}><Download size={16}/> Save & download A5</button><p className="text-center text-xs text-slate-500">Totals verified by the server before saving.</p></div>}
-     {saved&&<div className="space-y-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm"><p className="font-semibold text-green-800">{saved.invoiceNumber}</p><p>Status: {saved.status.replaceAll('_',' ')}</p>{saved.isLocked&&<button className={secondary+' w-full'} onClick={()=>void download(saved).catch(e=>setError(String(e)))}><FileText size={16}/> Download A5 PDF</button>}<Link className={secondary+' w-full'} to="/clinic/billing">View all bills</Link>{!uncertain&&saved.isLocked&&<button className={primary+' w-full'} onClick={reset}>New bill</button>}</div>}
+     {!saved&&!uncertain&&<div className="grid gap-2"><button className={primary+' w-full'} disabled={!canSave} onClick={()=>void saveAndPrint()}><Printer size={18}/>{busy?'Saving & preparing print…':'Print Bill'}</button><p className="text-center text-xs text-slate-500">Print Bill saves the invoice and any confirmed payment, then opens the A5 print preview.</p></div>}
+     {saved&&<div className="space-y-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm"><p className="font-semibold text-green-800">{saved.invoiceNumber}</p><p>Status: {saved.status.replaceAll('_',' ')}</p>{saved.isLocked&&<><button className={primary+' w-full'} disabled={busy||printing} onClick={()=>{setError('');void showPrint(saved,openPrintWindow());}}><Printer size={16}/> {printing?'Preparing print…':'Print again'}</button><button className={secondary+' w-full'} disabled={busy||printing} onClick={()=>void download(saved).catch(e=>setError(String(e)))}><Download size={16}/> Download PDF</button></>}<Link className={secondary+' w-full'} to="/clinic/billing">View all bills</Link>{!uncertain&&saved.isLocked&&<button className={secondary+' w-full'} disabled={busy||printing} onClick={reset}>New bill</button>}</div>}
      {uncertain&&<Link className={secondary+' w-full'} to="/clinic/billing">Review saved bills before retrying</Link>}
     </div></div>
    </aside>
