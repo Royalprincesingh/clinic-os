@@ -86,7 +86,10 @@ api.interceptors.response.use(
       }
     }
 
-    const payload = error.response?.data;
+    let payload = error.response?.data;
+    if (typeof Blob !== 'undefined' && payload instanceof Blob) {
+      try { payload=JSON.parse(await payload.text()) as ApiError; } catch { payload=undefined; }
+    }
     const message = payload?.message ?? error.message ?? 'Something went wrong. Please try again.';
     return Promise.reject(
       new ApiClientError(
