@@ -299,9 +299,11 @@ export function Sidebar() {
           <div className="border-t border-border-subtle px-4 py-3 text-[11px] text-ink-muted">
             <div className="flex items-center justify-between">
               <span className="font-medium text-oxford-800 truncate">{clinicName}</span>
-              
             </div>
             <p className="mt-0.5 text-[10px] text-ink-subtle">Clinic & Pharmacy Billing v1.0</p>
+            <p className="mt-1 text-[9px] text-ink-subtle leading-tight">
+              Powered by Bharat Expert Gen Technologies Pvt. Ltd.
+            </p>
           </div>
         )}
       </aside>
@@ -344,6 +346,9 @@ export function Sidebar() {
                 </button>
               </div>
               <SidebarNavContent collapsed={false} onNavigate={() => setMobileDrawerOpen(false)} />
+              <div className="border-t border-border-subtle px-4 py-2.5 text-[10px] text-ink-subtle">
+                Powered by Bharat Expert Gen Technologies Pvt. Ltd.
+              </div>
             </motion.aside>
           </div>
         ) : null}
