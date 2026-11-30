@@ -386,11 +386,12 @@ export class BillingService {
       if (filters.maxAmount) filter.grandTotalPaise.$lte = Number(filters.maxAmount) * 100;
     }
     if (pagination.search) {
+      const term=pagination.search.slice(0,120).replace(/[.*+?^${}()|[\]\\]/g,ch=>'\\'+ch);
       filter.$or = [
-        { invoiceNumber: { $regex: pagination.search, $options: 'i' } },
-        { patientNameSnapshot: { $regex: pagination.search, $options: 'i' } },
-        { patientUhidSnapshot: { $regex: pagination.search } },
-        { patientMobileSnapshot: { $regex: pagination.search } }
+        { invoiceNumber: { $regex: term, $options: 'i' } },
+        { patientNameSnapshot: { $regex: term, $options: 'i' } },
+        { patientUhidSnapshot: { $regex: term } },
+        { patientMobileSnapshot: { $regex: term } }
       ];
     }
 
