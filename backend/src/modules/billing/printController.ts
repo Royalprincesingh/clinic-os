@@ -1,3 +1,4 @@
+import {needsInvoiceReview} from './invoiceIntegrity.js';
 import { InvoiceSnapshotModel } from './model.js';
 import { ClinicSettingsModel } from '../settings/model.js';
 import { amountInWords } from '@clinic-os/utilities';
@@ -10,12 +11,14 @@ import { InvoiceModel } from './model.js';
 import { PaymentReceiptModel } from './model.js';
 import { CreditNoteModel } from './model.js';
 import { PatientAdvanceModel } from './model.js';
-import { NotFoundError } from '../../shared/errors.js';
+import { NotFoundError,ConflictError } from '../../shared/errors.js';
 import { createAuditLog } from '../../shared/audit.js';
 
 export async function buildInvoicePdf(clinicId:string,branchId:string,id:string){
   const invoice = await InvoiceModel.findOne({ _id: id, clinicId: clinicId, branchId: branchId, archivedAt: null });
-  if (!invoice || !invoice.isLocked) throw new NotFoundError('Finalized invoice');
+  if (!invoice) throw new NotFoundError('Invoice');
+  if(needsInvoiceReview(invoice))throw new ConflictError('Invoice data is incomplete. Review the original record before printing.');
+  if(!invoice.isLocked)throw new ConflictError('Finalize this draft before downloading the bill.');
 
   const finalized=await InvoiceSnapshotModel.findOne({clinicId:clinicId,branchId:branchId,invoiceId:invoice._id,snapshotType:'finalized'}).sort({createdAt:1}).lean();
   const snapshot=finalized?.snapshotData as any;

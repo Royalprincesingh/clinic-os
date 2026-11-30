@@ -202,8 +202,8 @@ function SidebarNavContent({
   }).filter((group) => group.items.length > 0);
 
   return (
-    <nav className="flex flex-col h-full">
-      <div className="flex-1 overflow-y-auto">
+    <nav className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         <div className={cn("py-4 space-y-2",collapsed?"px-2":"px-3")}>
           {visibleGroups.map((group) => (
             <div key={group.key}>
@@ -261,7 +261,7 @@ export function Sidebar() {
   return (
     <>
       {/* Desktop Sidebar */}
-      <aside className={cn("hidden lg:flex sticky top-0 h-screen shrink-0 flex-col border-r border-border-subtle bg-white no-print z-20 transition-[width]",sidebarCollapsed?"w-[76px]":"w-64")}>
+      <aside className={cn("hidden xl:flex sticky top-0 h-dvh shrink-0 flex-col border-r border-border-subtle bg-white no-print z-20 transition-[width]",sidebarCollapsed?"w-[76px]":"w-64")}>
         <div className={cn("flex h-16 items-center justify-between border-b border-border-subtle",sidebarCollapsed?"px-2":"px-4")}>
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-primary text-white">
@@ -309,7 +309,7 @@ export function Sidebar() {
       {/* Mobile & Tablet Slide-over Drawer */}
       <AnimatePresence>
         {mobileDrawerOpen ? (
-          <div className="fixed inset-0 z-50 lg:hidden no-print">
+          <div className="fixed inset-0 z-50 xl:hidden no-print">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}

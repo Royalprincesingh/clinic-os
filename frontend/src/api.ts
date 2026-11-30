@@ -1018,6 +1018,8 @@ export interface InvoiceLineItemRecord {
 }
 
 export interface InvoiceRecord {
+  requiresReview?: boolean;
+  displayPatientName?: string | null;
   _id: string;
   clinicId: string;
   branchId: string;
@@ -1405,21 +1407,14 @@ export const billingApi = {
   },
 
   // PDF Generation
-  downloadInvoicePdf(id: string): Promise<Blob> {
-    const token = session.token;
-    const user = session.user();
-    const clinicId = user?.clinicId || user?.tenantId;
-    const branchId = user?.branchId;
-    return fetch(`${API_URL}/billing/${id}/pdf/invoice`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        ...(clinicId ? { 'x-clinic-id': clinicId } : {}),
-        ...(branchId && branchId !== 'main' ? { 'x-branch-id': branchId } : {})
-      }
-    }).then(async (r) => {
-      if (!r.ok) throw new Error('Failed to download invoice PDF');
-      return r.blob();
-    });
+  async downloadInvoicePdf(id: string): Promise<Blob> {
+    try {
+      const result=await http.get<Blob>(`/billing/${id}/pdf/invoice`,{responseType:'blob',timeout:60000});
+      if(!result.data.type.includes('pdf'))throw new Error('Server did not return a PDF');
+      return result.data;
+    } catch(error) {
+      throw error;
+    }
   },
 
   downloadPaymentReceiptPdf(id: string): Promise<Blob> {

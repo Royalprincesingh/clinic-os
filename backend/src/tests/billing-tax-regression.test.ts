@@ -1,4 +1,5 @@
 import {describe,it,expect} from 'vitest';
+import {needsInvoiceReview} from '../modules/billing/invoiceIntegrity.js';
 import {hasGstRegistration,withoutCollectedGst} from '../modules/billing/gstPolicy.js';
 import {calculateLineItem,calculateInvoiceTotals} from '@clinic-os/utilities';
 describe('Billing monetary regression',()=>{
@@ -24,4 +25,12 @@ describe('Unregistered clinic billing',()=>{
  it('detects absent or blank GSTIN',()=>{expect(hasGstRegistration()).toBe(false);expect(hasGstRegistration('  ')).toBe(false);expect(hasGstRegistration('09ABCDE1234F1Z5')).toBe(true);});
  it('keeps a medicine selling price and collects no GST',()=>{const x=calculateLineItem({quantity:1,unitPricePaise:300000,...withoutCollectedGst()});expect(x).toMatchObject({netAmountPaise:300000,taxAmountPaise:0,cgstAmountPaise:0,sgstAmountPaise:0,igstAmountPaise:0});});
  it('combines non-GST service and medicines with an invoice discount',()=>{const service=calculateLineItem({quantity:1,unitPricePaise:50000,...withoutCollectedGst()});const medicine=calculateLineItem({quantity:2,unitPricePaise:12000,...withoutCollectedGst()});expect(calculateInvoiceTotals([service,medicine],{invoiceLevelDiscountType:'flat',invoiceLevelDiscountValue:4000})).toMatchObject({grandTotalPaise:70000,taxTotalPaise:0});});
+});
+
+describe('Invoice integrity',()=>{
+ const valid={grandTotalPaise:300000,paidAmountPaise:0,outstandingAmountPaise:300000,patientNameSnapshot:'Patient',lineItems:[{}],status:'draft',isLocked:false};
+ it('permits a complete draft',()=>expect(needsInvoiceReview(valid)).toBe(false));
+ it('flags legacy issued records without canonical amounts',()=>expect(needsInvoiceReview({...valid,grandTotalPaise:undefined,status:'issued'})).toBe(true));
+ it('does not interpret missing totals as zero',()=>expect(needsInvoiceReview({...valid,outstandingAmountPaise:null})).toBe(true));
+ it('rejects unlocked issued financial records',()=>expect(needsInvoiceReview({...valid,status:'unpaid'})).toBe(true));
 });
