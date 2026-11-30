@@ -108,6 +108,7 @@ function getDefaultPrintSettings(): any {
 const esc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,ch=>(({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'} as Record<string,string>)[ch]??ch));
 function generateHtml(options: PrintOptions): string {
   const settings = {...getDefaultPrintSettings(),...options.printSettings,paperSize:'A5',orientation:'portrait',fontFamily:'Inter',taxColumnVisibility:true,headerVisibility:true};
+  const showTax=Boolean(options.clinicGstin)||options.totalTax>0;
   const isBw = settings.blackAndWhiteMode;
   const primaryColor = settings.oxfordBlueBranding && !isBw ? '#233876' : '#000000';
   const borderColor = isBw ? '#000000' : '#DFE5F0';
@@ -132,8 +133,8 @@ function generateHtml(options: PrintOptions): string {
       <td class="desc">${esc(item.description)}${item.hsnSacCode ? `<br><small class="hsn">HSN/SAC: ${esc(item.hsnSacCode)}</small>` : ''}</td>
       <td class="qty">${item.quantity}</td>
       <td class="rate">${formatMoney(item.rate)}</td>
-      ${settings.taxColumnVisibility ? `<td class="disc">${item.discount ? formatMoney(item.discount) : '—'}</td>
-      <td class="tax">${item.tax ? formatMoney(item.tax) : '—'}</td>` : ''}
+      <td class="disc">${item.discount ? formatMoney(item.discount) : '—'}</td>
+      ${showTax ? `<td class="tax">${item.tax ? formatMoney(item.tax) : '—'}</td>` : ''}
       <td class="amt">${formatMoney(item.amount)}</td>
     </tr>
   `).join('');
@@ -333,7 +334,7 @@ function generateHtml(options: PrintOptions): string {
           <th style="width:38%">Particulars</th>
           <th style="width:8%">Qty</th>
           <th style="width:14%">Rate</th>
-          ${settings.taxColumnVisibility ? `<th style="width:12%">Discount</th><th style="width:12%">Tax</th>` : ''}
+          <th style="width:12%">Discount</th>${showTax?'<th style="width:12%">Tax</th>':''}
           <th style="width:14%">Amount</th>
         </tr>
       </thead>
@@ -345,8 +346,8 @@ function generateHtml(options: PrintOptions): string {
     <table class="totals">
       <tr><td class="label">Subtotal</td><td class="value">${formatMoney(options.subtotal)}</td></tr>
       <tr><td class="label">Discount</td><td class="value">${formatMoney(options.totalDiscount)}</td></tr>
-      <tr><td class="label">CGST</td><td class="value">${formatMoney(options.cgst)}</td></tr>
-      <tr><td class="label">SGST</td><td class="value">${formatMoney(options.sgst)}</td></tr>
+      ${showTax?`<tr><td class="label">CGST</td><td class="value">${formatMoney(options.cgst)}</td></tr>
+      <tr><td class="label">SGST</td><td class="value">${formatMoney(options.sgst)}</td></tr>`:options.documentType==='invoice'?'<tr><td class="label">GST</td><td class="value">Not collected</td></tr>':''}
       ${options.igst > 0 ? `<tr><td class="label">IGST</td><td class="value">${formatMoney(options.igst)}</td></tr>` : ''}
       <tr><td class="label">Round Off</td><td class="value">${formatMoney(options.roundOff)}</td></tr>
       <tr class="grand-total"><td class="label">Grand Total</td><td class="value">${formatMoney(options.grandTotal)}</td></tr>

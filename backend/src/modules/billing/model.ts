@@ -141,6 +141,7 @@ export interface IInvoice extends Document {
   invoiceNumber: string;
   financialYear: string;
   invoiceType: InvoiceType;
+  gstRegisteredAtBilling?: boolean;
   patientId: Types.ObjectId;
   patientUhidSnapshot: string;
   patientNameSnapshot: string;
@@ -201,6 +202,7 @@ const InvoiceSchema = new Schema<IInvoice>({
   invoiceNumber: { type: String, required: true, trim: true, uppercase: true },
   financialYear: { type: String, required: true, trim: true },
   invoiceType: { type: String, enum: INVOICE_TYPES, default: 'consultation', index: true },
+  gstRegisteredAtBilling: { type: Boolean },
   patientId: { type: Schema.Types.ObjectId, ref: 'Patient', required: true, index: true },
   patientUhidSnapshot: { type: String, required: true, trim: true },
   patientNameSnapshot: { type: String, required: true, trim: true },

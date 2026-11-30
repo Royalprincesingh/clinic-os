@@ -1,4 +1,9 @@
 import { Router } from 'express';
+import {Clinic} from '../branches/model.js';
+import {hasGstRegistration} from './gstPolicy.js';
+import {asyncHandler} from '../../utils/asyncHandler.js';
+import {sendSuccess} from '../../shared/response.js';
+import {NotFoundError} from '../../shared/errors.js';
 import { requireTenantContext, validate } from '../../middleware/index.js';
 import { authorize } from '../../middleware/authorize.js';
 import { PERMISSIONS } from '@clinic-os/permissions';
@@ -23,6 +28,12 @@ import {
 
 const router = Router();
 router.use(requireTenantContext);
+
+router.get('/tax-status',authorize([PERMISSIONS.BILLING_WRITE]),asyncHandler(async(req,res)=>{
+  const clinic=await Clinic.findById(req.tenantId).select('gstin').lean();
+  if(!clinic)throw new NotFoundError('Clinic profile');
+  sendSuccess(res,{gstRegistered:hasGstRegistration(clinic.gstin)});
+}));
 
 router.post('/calculate', authorize([PERMISSIONS.BILLING_WRITE]), validate({ body: z.object({
   items: z.array(z.object({

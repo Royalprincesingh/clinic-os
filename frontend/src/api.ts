@@ -1099,6 +1099,7 @@ export interface CreateInvoicePayload {
 }
 
 export interface CalculationResult {
+  gstRegistered: boolean;
   lineItems: any[];
   totals: {
     subtotalPaise: number;

@@ -34,7 +34,7 @@ export async function buildInvoicePdf(clinicId:string,branchId:string,id:string)
     clinicGstin: clinic.gstin,
     branchName: 'Main Branch',
     documentType: 'invoice',
-    documentTitle: invoice.invoiceType === 'mixed' ? 'CLINIC & PHARMACY INVOICE' : invoice.invoiceType === 'pharmacy' ? 'PHARMACY INVOICE' : 'CLINIC INVOICE',
+    documentTitle: !clinic.gstin&&invoice.taxTotalPaise===0 ? 'BILL' : invoice.invoiceType === 'mixed' ? 'CLINIC & PHARMACY INVOICE' : invoice.invoiceType === 'pharmacy' ? 'PHARMACY INVOICE' : 'CLINIC INVOICE',
     documentNumber: invoice.invoiceNumber,
     documentDate: new Date((invoice as any).createdAt || Date.now()).toLocaleDateString('en-IN'),
     patientName: invoice.patientNameSnapshot,
