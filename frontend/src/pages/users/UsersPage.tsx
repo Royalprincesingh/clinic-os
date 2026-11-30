@@ -1,4 +1,6 @@
 import * as React from 'react';
+import {useAuth} from '@/hooks/useAuth';
+import {PERMISSIONS} from '@clinic-os/permissions';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   UserCog,
@@ -38,6 +40,7 @@ const ROLE_OPTIONS = [
 ];
 
 export default function UsersPage() {
+  const {can}=useAuth();const canWrite=can([PERMISSIONS.USERS_WRITE,PERMISSIONS.ROLES_MANAGE]);
   const queryClient = useQueryClient();
   const [search, setSearch] = React.useState('');
   const [roleFilter, setRoleFilter] = React.useState('all');
@@ -52,7 +55,7 @@ export default function UsersPage() {
   const [password, setPassword] = React.useState('');
   const [errorMessage, setErrorMessage] = React.useState('');
 
-  const { data: usersData, isLoading } = useQuery({
+  const { data: usersData, isLoading,isError,error,refetch } = useQuery({
     queryKey: ['users-list', search, roleFilter],
     queryFn: () =>
       api.listUsers({
@@ -147,16 +150,18 @@ export default function UsersPage() {
       <PageHeader
         title="Users & Permissions"
         description="Manage clinic staff credentials, login access, and role-based permissions"
-        actions={
+        actions={canWrite?
           <Button
             onClick={openAddModal}
             className="bg-primary hover:bg-primary-hover text-white shadow-sm flex items-center gap-2"
           >
             <Plus className="w-4 h-4" />
             Add Staff Member
-          </Button>
+          </Button>:undefined
         }
       />
+      {isError&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">{error.message} <button className="underline" onClick={()=>void refetch()}>Retry</button></p>}
+      {toggleStatusMutation.isError&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">{toggleStatusMutation.error.message}</p>}
 
       {/* Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
@@ -282,8 +287,10 @@ export default function UsersPage() {
                     <td className="py-3.5 px-4">
                       <Badge
                         variant={usr.isActive !== false ? 'success' : 'outline'}
-                        className="cursor-pointer select-none"
-                        onClick={() => toggleStatusMutation.mutate(usr)}
+                        className={canWrite?'cursor-pointer select-none':''}
+                        role={canWrite?'button':undefined} tabIndex={canWrite?0:undefined} aria-disabled={!canWrite||toggleStatusMutation.isPending}
+                        onKeyDown={e=>{if(canWrite&&!toggleStatusMutation.isPending&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggleStatusMutation.mutate(usr);}}}
+                        onClick={() => {if(canWrite&&!toggleStatusMutation.isPending)toggleStatusMutation.mutate(usr);}}
                       >
                         {usr.isActive !== false ? 'Active' : 'Inactive'}
                       </Badge>
@@ -295,7 +302,7 @@ export default function UsersPage() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => openEditModal(usr)}
+                        disabled={!canWrite} onClick={() => openEditModal(usr)}
                         className="text-primary hover:text-primary-hover hover:bg-accent"
                       >
                         <Edit2 className="w-3.5 h-3.5 mr-1" />
