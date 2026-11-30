@@ -111,7 +111,8 @@ export class PatientsService {
     ];
 
     if (input.name) {
-      conditions.push({ name: { $regex: `^${input.name.trim()}$`, $options: 'i' } });
+      const name=input.name.trim().slice(0,140).replace(/[.*+?^${}()|[\]\\]/g,ch=>'\\'+ch);
+      conditions.push({ name: { $regex: '^'+name+'$', $options: 'i' } });
     }
 
     const matches = await PatientModel.find({

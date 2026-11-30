@@ -9,7 +9,7 @@ export class DoctorsService {
   async list(clinicId: string, branchId: string, pagination: PaginationParams) {
     const filter: Record<string, unknown> = {
       $or: [{ clinicId }, { tenantId: clinicId }],
-      status: { $ne: 'inactive' }
+      status: { $in: ['active','inactive','on_leave','suspended'] }
     };
 
     if (pagination.search) {
@@ -53,7 +53,7 @@ export class DoctorsService {
 
     const specializations = input.specializations || (input.specialization ? [input.specialization] : ['General Medicine']);
     const qualifications = input.qualifications || (input.qualification ? [input.qualification] : ['MBBS']);
-    const feePaise = input.consultationFeePaise ?? (input.consultationFee ? Math.round(input.consultationFee * 100) : 50000);
+    const feePaise = input.consultationFeePaise ?? (input.consultationFee !== undefined ? Math.round(input.consultationFee * 100) : 50000);
     const followUpFeePaise = input.followUpFeePaise ?? (input.followUpFee ? Math.round(input.followUpFee * 100) : 30000);
 
     const doc = await DoctorModel.create({
@@ -89,6 +89,9 @@ export class DoctorsService {
       updatedBy: actorId
     };
 
+    if(input.isAvailable!==undefined){updatePayload.status=input.isAvailable?'active':'inactive';updatePayload.isAcceptingPatients=input.isAvailable;delete updatePayload.isAvailable;}
+    if(input.qualification!==undefined){updatePayload.qualifications=input.qualification?[input.qualification]:[];delete updatePayload.qualification;}
+    if(input.slotDurationMinutes!==undefined){updatePayload.defaultConsultationDurationMinutes=input.slotDurationMinutes;delete updatePayload.slotDurationMinutes;}
     if (input.consultationFee !== undefined && input.consultationFeePaise === undefined) {
       updatePayload.consultationFeePaise = Math.round(input.consultationFee * 100);
     }

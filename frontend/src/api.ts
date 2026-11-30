@@ -237,7 +237,7 @@ export interface CreateDoctorPayload {
 
 export const doctorApi = {
   list(): Promise<DoctorRecord[]> {
-    return request<DoctorRecord[]>('/doctors').then((res: any) => res.data || res);
+    return request<DoctorRecord[]>('/doctors?limit=100').then((res: any) => res.data || res);
   },
   get(id: string): Promise<DoctorRecord> {
     return request<DoctorRecord>(`/doctors/${id}`).then((res: any) => res.data || res);
@@ -1417,30 +1417,17 @@ export const billingApi = {
     }
   },
 
-  downloadPaymentReceiptPdf(id: string): Promise<Blob> {
-    const token = session.token;
-    const user = session.user();
-    const clinicId = user?.clinicId || user?.tenantId;
-    const branchId = user?.branchId;
-    return fetch(`${API_URL}/billing/${id}/pdf/receipt`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        ...(clinicId ? { 'x-clinic-id': clinicId } : {}),
-        ...(branchId && branchId !== 'main' ? { 'x-branch-id': branchId } : {})
-      }
-    }).then(async (r) => {
-      if (!r.ok) throw new Error('Failed to download receipt PDF');
-      return r.blob();
-    });
-  },
+  async downloadPaymentReceiptPdf(id:string):Promise<Blob>{const r=await http.get<Blob>('/billing/'+id+'/pdf/receipt',{responseType:'blob',timeout:60000});if(!r.data.type.includes('pdf'))throw Error('Server did not return a PDF');return r.data;},
 
   downloadAdvancePdf(id:string):Promise<Blob>{return http.get<Blob>('/billing/advance/'+id+'/pdf',{responseType:'blob'}).then(r=>r.data);},
   downloadCreditNotePdf(id:string):Promise<Blob>{return http.get<Blob>('/billing/credit-note/'+id+'/pdf',{responseType:'blob'}).then(r=>r.data);},
   // Payments
-  listPayments(params: { page?: number; limit?: number } = {}): Promise<{ data: PaymentRecord[]; meta: PaginationMeta }> {
+  listPayments(params: { page?: number; limit?: number; search?:string; method?:string } = {}): Promise<{ data: PaymentRecord[]; meta: PaginationMeta }> {
     const query = new URLSearchParams();
     if (params.page) query.set('page', String(params.page));
     if (params.limit) query.set('limit', String(params.limit));
+    if(params.search)query.set('search',params.search);
+    if(params.method)query.set('method',params.method);
     return request<{ data: PaymentRecord[]; meta: PaginationMeta }>(`/payments?${query.toString()}`);
   },
 

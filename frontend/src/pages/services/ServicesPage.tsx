@@ -1,4 +1,6 @@
 import * as React from 'react';
+import {useAuth} from '@/hooks/useAuth';
+import {PERMISSIONS} from '@clinic-os/permissions';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
@@ -38,6 +40,7 @@ const CATEGORIES = [
 ];
 
 export default function ServicesPage() {
+  const {can}=useAuth();const canWrite=can(PERMISSIONS.SERVICES_MANAGE);
   const queryClient = useQueryClient();
   const [search, setSearch] = React.useState('');
   const [selectedCategory, setSelectedCategory] = React.useState('all');
@@ -53,7 +56,7 @@ export default function ServicesPage() {
   const [durationMinutes, setDurationMinutes] = React.useState<number>(15);
   const [errorMessage, setErrorMessage] = React.useState('');
 
-  const { data: servicesData, isLoading } = useQuery({
+  const { data: servicesData, isLoading,isError,error,refetch } = useQuery({
     queryKey: ['services-list', search, selectedCategory],
     queryFn: () =>
       api.listServices({
@@ -140,16 +143,18 @@ export default function ServicesPage() {
       <PageHeader
         title="Services Master"
         description="Configure clinical consultation packages, diagnostic procedures, treatments and standard pricing"
-        actions={
+        actions={canWrite?
           <Button
             onClick={openAddModal}
             className="bg-primary hover:bg-primary-hover text-white shadow-sm flex items-center gap-2"
           >
             <Plus className="w-4 h-4" />
             Add Service
-          </Button>
+          </Button>:undefined
         }
       />
+      {isError&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">{error.message} <button className="underline" onClick={()=>void refetch()}>Retry</button></p>}
+      {toggleStatusMutation.isError&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">{toggleStatusMutation.error.message}</p>}
 
       {/* Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
@@ -279,8 +284,10 @@ export default function ServicesPage() {
                     <td className="py-3.5 px-4">
                       <Badge
                         variant={svc.isActive !== false ? 'success' : 'outline'}
-                        className="cursor-pointer select-none"
-                        onClick={() => toggleStatusMutation.mutate(svc)}
+                        className={canWrite?'cursor-pointer select-none':''}
+                        role={canWrite?'button':undefined} tabIndex={canWrite?0:undefined} aria-disabled={!canWrite||toggleStatusMutation.isPending}
+                        onKeyDown={e=>{if(canWrite&&!toggleStatusMutation.isPending&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggleStatusMutation.mutate(svc);}}}
+                        onClick={() => {if(canWrite&&!toggleStatusMutation.isPending)toggleStatusMutation.mutate(svc);}}
                       >
                         {svc.isActive !== false ? 'Active' : 'Inactive'}
                       </Badge>
@@ -289,7 +296,7 @@ export default function ServicesPage() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => openEditModal(svc)}
+                        disabled={!canWrite} onClick={() => openEditModal(svc)}
                         className="text-primary hover:text-primary-hover hover:bg-accent"
                       >
                         <Edit2 className="w-3.5 h-3.5 mr-1" />

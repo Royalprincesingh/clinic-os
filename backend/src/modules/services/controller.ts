@@ -7,7 +7,7 @@ import type { CreateServiceDto, UpdateServiceDto } from './types.js';
 
 export const listServicesController = asyncHandler(async (req: Request, res: Response) => {
   const pagination = parsePagination(req.query as Record<string, unknown>);
-  const result = await servicesCatalogService.list(req.tenantId!, req.branchId!, pagination);
+  const result = await servicesCatalogService.list(req.tenantId!, req.branchId!, pagination,typeof req.query.category==='string'?req.query.category:undefined);
   sendSuccess(res, result.items, { meta: result.meta });
 });
 

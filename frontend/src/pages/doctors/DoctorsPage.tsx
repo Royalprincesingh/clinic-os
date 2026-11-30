@@ -1,4 +1,6 @@
 import * as React from 'react';
+import {useAuth} from '@/hooks/useAuth';
+import {PERMISSIONS} from '@clinic-os/permissions';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Stethoscope,
@@ -31,6 +33,7 @@ import {
 import { formatPaise } from '@/utils/formatters';
 
 export default function DoctorsPage() {
+  const {can}=useAuth();const canWrite=can(PERMISSIONS.DOCTORS_WRITE);
   const queryClient = useQueryClient();
   const [search, setSearch] = React.useState('');
   const [isModalOpen, setIsModalOpen] = React.useState(false);
@@ -47,7 +50,7 @@ export default function DoctorsPage() {
   const [email, setEmail] = React.useState('');
   const [errorMessage, setErrorMessage] = React.useState('');
 
-  const { data: doctors = [], isLoading } = useQuery({
+  const { data: doctors = [], isLoading,isError,error,refetch } = useQuery({
     queryKey: ['doctors-list'],
     queryFn: () => doctorApi.list()
   });
@@ -145,16 +148,18 @@ export default function DoctorsPage() {
       <PageHeader
         title="Doctors Master"
         description="Manage clinic physicians, specializations, consultation charges, and clinical availability"
-        actions={
+        actions={canWrite?
           <Button
             onClick={openAddModal}
             className="bg-primary hover:bg-primary-hover text-white shadow-sm flex items-center gap-2"
           >
             <Plus className="w-4 h-4" />
             Add Doctor
-          </Button>
+          </Button>:undefined
         }
       />
+      {isError&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">{error.message} <button className="underline" onClick={()=>void refetch()}>Retry</button></p>}
+      {toggleStatusMutation.isError&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">{toggleStatusMutation.error.message}</p>}
 
       {/* Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -276,8 +281,10 @@ export default function DoctorsPage() {
                     <td className="py-3.5 px-4">
                       <Badge
                         variant={doc.status === 'active' ? 'success' : 'outline'}
-                        className="cursor-pointer select-none"
-                        onClick={() => toggleStatusMutation.mutate(doc)}
+                        className={canWrite?'cursor-pointer select-none':''}
+                        role={canWrite?'button':undefined} tabIndex={canWrite?0:undefined} aria-disabled={!canWrite||toggleStatusMutation.isPending}
+                        onKeyDown={e=>{if(canWrite&&!toggleStatusMutation.isPending&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggleStatusMutation.mutate(doc);}}}
+                        onClick={() => {if(canWrite&&!toggleStatusMutation.isPending)toggleStatusMutation.mutate(doc);}}
                       >
                         {doc.status === 'active' ? 'Active' : 'Inactive'}
                       </Badge>
@@ -286,7 +293,7 @@ export default function DoctorsPage() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => openEditModal(doc)}
+                        disabled={!canWrite} onClick={() => openEditModal(doc)}
                         className="text-primary hover:text-primary-hover hover:bg-accent"
                       >
                         <Edit2 className="w-3.5 h-3.5 mr-1" />

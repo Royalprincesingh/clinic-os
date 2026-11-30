@@ -87,6 +87,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
 
   // 2. Branch Admin — branch-scoped administration and staff management
   branch_admin: [
+    PERMISSIONS.SERVICES_MANAGE,
+    PERMISSIONS.SERVICES_READ,
     PERMISSIONS.DASHBOARD_VIEW,
     PERMISSIONS.PATIENTS_READ,
     PERMISSIONS.PATIENTS_WRITE,
@@ -128,6 +130,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
 
   // 5. Receptionist — front-desk scheduling, registration & billing
   receptionist: [
+    PERMISSIONS.SERVICES_READ,
+    PERMISSIONS.DOCTORS_READ,
     PERMISSIONS.DASHBOARD_VIEW,
     PERMISSIONS.PATIENTS_READ,
     PERMISSIONS.PATIENTS_WRITE,
@@ -140,6 +144,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
 
   // 6. Pharmacist — medicine dispensing, OTC sales & inventory
   pharmacist: [
+    PERMISSIONS.SERVICES_READ,
+    PERMISSIONS.DOCTORS_READ,
     PERMISSIONS.DASHBOARD_VIEW,
     PERMISSIONS.PATIENTS_READ,
     PERMISSIONS.PHARMACY_READ,
@@ -152,6 +158,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
 
   // 7. Accountant — billing, payments, vouchers, ledgers, expenses & reports
   accountant: [
+    PERMISSIONS.SERVICES_READ,
+    PERMISSIONS.DOCTORS_READ,
+    PERMISSIONS.PATIENTS_READ,
     PERMISSIONS.DASHBOARD_VIEW,
     PERMISSIONS.BILLING_READ,
     PERMISSIONS.BILLING_WRITE,
