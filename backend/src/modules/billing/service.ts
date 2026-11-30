@@ -1,3 +1,4 @@
+import {needsInvoiceReview} from './invoiceIntegrity.js';
 import {hasGstRegistration,withoutCollectedGst} from './gstPolicy.js';
 import {getBillingConfig} from '../settings/billingConfig.js';
 import { ClinicSettingsModel } from '../settings/model.js';
@@ -25,6 +26,11 @@ import { PatientModel } from '../patients/model.js';
 import { createAuditLog } from '../../shared/audit.js';
 import mongoose, { Types } from 'mongoose';
 import dayjs from 'dayjs';
+
+async function ensureTransactionSupport(){
+  const hello=await mongoose.connection.db?.admin().command({hello:1});
+  if(!hello?.setName&&hello?.msg!=='isdbgrid')throw new ConflictError('Billing requires a MongoDB replica set. Configure and restart the database before saving or finalizing bills.');
+}
 
 export class BillingService {
   // ============================================================================
@@ -156,6 +162,7 @@ export class BillingService {
     const doctor=input.doctorId?await DoctorModel.findOne({_id:input.doctorId,clinicId:{$in:[clinicId,new Types.ObjectId(clinicId)]},status:'active'}).lean():null;
     if(input.doctorId&&!doctor)throw new NotFoundError('Active doctor');
 
+    await ensureTransactionSupport();
     const invoiceNumber = await this.generateInvoiceNumber(clinicId, branchId, {
       entityType: 'invoice',
       financialYear: input.financialYear
@@ -264,11 +271,13 @@ export class BillingService {
   // Finalize invoice (lock, create snapshot, post journal entries)
   // ============================================================================
   async finalizeInvoice(clinicId: string, branchId: string, invoiceId: string, actorId?: string) {
+    await ensureTransactionSupport();
     const session=await mongoose.startSession();
     session.startTransaction();
     try{
       const invoice=await InvoiceModel.findOne({_id:invoiceId,clinicId,branchId,status:'draft',isLocked:false}).session(session);
       if(!invoice)throw new ConflictError('Invoice not found or already finalized');
+      if(needsInvoiceReview(invoice))throw new ConflictError('Incomplete legacy invoice. Review the original record before finalizing.');
       invoice.isLocked = true;
       invoice.status = invoice.grandTotalPaise === 0 ? 'paid' : 'unpaid';
       invoice.paymentStatus = invoice.grandTotalPaise === 0 ? 'successful' : 'pending';
@@ -385,13 +394,13 @@ export class BillingService {
       ];
     }
 
-    const sort: any = { [pagination.sortBy]: pagination.sortOrder === 'asc' ? 1 : -1 };
+    const sort: any = { [pagination.sortBy]: pagination.sortOrder === 'asc' ? 1 : -1, _id: pagination.sortOrder === 'asc' ? 1 : -1 };
     const [items, total] = await Promise.all([
       InvoiceModel.find(filter).sort(sort).skip(pagination.skip).limit(pagination.limit).lean(),
       InvoiceModel.countDocuments(filter)
     ]);
 
-    return { items, meta: buildPaginationMeta(pagination.page, pagination.limit, total) };
+    return { items: await Promise.all(items.map(i=>this.invoiceView(clinicId,i))), meta: buildPaginationMeta(pagination.page, pagination.limit, total) };
   }
 
   // ============================================================================
@@ -400,7 +409,13 @@ export class BillingService {
   async getInvoice(clinicId: string, branchId: string, invoiceId: string) {
     const invoice = await InvoiceModel.findOne({ _id: invoiceId, clinicId, branchId, archivedAt: null }).lean();
     if (!invoice) throw new NotFoundError('Invoice');
-    return invoice;
+    return this.invoiceView(clinicId,invoice);
+  }
+
+  private async invoiceView<T extends {patientId:unknown;patientNameSnapshot?:string}>(clinicId:string,invoice:T){
+    const requiresReview=needsInvoiceReview(invoice);
+    const patient=requiresReview&&Types.ObjectId.isValid(String(invoice.patientId))?await PatientModel.findOne({_id:invoice.patientId,clinicId:{$in:[clinicId,new Types.ObjectId(clinicId)]}}).select('name uhid').lean():null;
+    return {...invoice,requiresReview,displayPatientName:invoice.patientNameSnapshot||patient?.name||null};
   }
 
   // ============================================================================
@@ -416,7 +431,8 @@ export class BillingService {
   async getPendingDues(clinicId: string, branchId?: string) {
     const filter: Record<string, unknown> = {
       clinicId,
-      status: { $in: ['finalized', 'partially_paid', 'unpaid', 'overdue'] },
+      status: { $in: ['partially_paid', 'unpaid'] },
+      isLocked: true,
       outstandingAmountPaise: { $gt: 0 },
       archivedAt: null
     };
@@ -441,6 +457,7 @@ export class BillingService {
     };
 
     for (const inv of invoices as any[]) {
+      if(needsInvoiceReview(inv))continue;
       const due = inv.outstandingAmountPaise || 0;
       totalOutstandingPaise += due;
       const days = now.diff(dayjs(inv.createdAt), 'day');
