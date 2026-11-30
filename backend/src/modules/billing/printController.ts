@@ -26,7 +26,7 @@ export async function buildInvoicePdf(clinicId:string,branchId:string,id:string)
   if (!clinic) throw new NotFoundError('Clinic profile');
   const pdf = await a5PrintService.generateInvoicePdf({
     clinicName: clinic.name,
-    clinicTagline:invoice.invoiceType==='pharmacy'&&snapshot?.pharmacySnapshot?[snapshot.pharmacySnapshot.name,snapshot.pharmacySnapshot.licence?'Drug licence: '+snapshot.pharmacySnapshot.licence:''].filter(Boolean).join(' · '):undefined,
+    clinicTagline:invoice.lineItems.some(li=>li.itemType==='medicine')&&snapshot?.pharmacySnapshot?[snapshot.pharmacySnapshot.name,snapshot.pharmacySnapshot.licence?'Drug licence: '+snapshot.pharmacySnapshot.licence:''].filter(Boolean).join(' · '):undefined,
     clinicLogoUrl:clinic.logoUrl,
     clinicAddress: [clinic.address,clinic.city,clinic.state,clinic.postalCode].filter(Boolean).join(', '),
     clinicPhone: clinic.primaryMobile,
@@ -34,7 +34,7 @@ export async function buildInvoicePdf(clinicId:string,branchId:string,id:string)
     clinicGstin: clinic.gstin,
     branchName: 'Main Branch',
     documentType: 'invoice',
-    documentTitle: invoice.invoiceType === 'pharmacy' ? 'PHARMACY INVOICE' : 'CLINIC INVOICE',
+    documentTitle: invoice.invoiceType === 'mixed' ? 'CLINIC & PHARMACY INVOICE' : invoice.invoiceType === 'pharmacy' ? 'PHARMACY INVOICE' : 'CLINIC INVOICE',
     documentNumber: invoice.invoiceNumber,
     documentDate: new Date((invoice as any).createdAt || Date.now()).toLocaleDateString('en-IN'),
     patientName: invoice.patientNameSnapshot,
