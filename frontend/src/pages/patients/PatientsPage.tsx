@@ -1,4 +1,6 @@
 import * as React from 'react';
+import {useAuth} from '@/hooks/useAuth';
+import {PERMISSIONS} from '@clinic-os/permissions';
 import { Eye, Filter, Phone, Search, UserPlus, Users } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -19,6 +21,7 @@ import { Select } from '@/components/ui/select';
 import { DataTable, type DataTableColumn } from '@/components/ui/table';
 
 export default function PatientsPage() {
+  const {can}=useAuth();const canWrite=can(PERMISSIONS.PATIENTS_WRITE);
   const navigate = useNavigate();
   const { page, limit, sortBy, sortOrder, search, setPage, setLimit, setSearch, toggleSort } =
     usePagination({ initialLimit: 20 });
@@ -29,7 +32,7 @@ export default function PatientsPage() {
 
   const debouncedSearch = useDebounce(search, 350);
 
-  const { data, isLoading, isFetching, refetch } = useQuery({
+  const { data, isLoading, isFetching, refetch,isError,error } = useQuery({
     queryKey: [
       'patients-list',
       page,
@@ -156,15 +159,16 @@ export default function PatientsPage() {
         badge={
           meta ? <Badge variant="secondary">{meta.total} registered</Badge> : undefined
         }
-        actions={
+        actions={canWrite?
           <Button
             leftIcon={<UserPlus className="h-4 w-4" />}
             onClick={() => navigate('/clinic/patients/form')}
           >
             Register Patient
-          </Button>
+          </Button>:undefined
         }
       />
+      {isError&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">{error.message} <button className="underline" onClick={()=>void refetch()}>Retry</button></p>}
 
       <Card>
         <CardContent className="p-4">
@@ -267,13 +271,13 @@ export default function PatientsPage() {
                 ? 'Try clearing your search query or adjusting gender and blood group filters.'
                 : 'Register your first patient to generate a clinic UHID and start booking appointments or OPD tokens.'
             }
-            action={
+            action={canWrite?
               <Button
                 leftIcon={<UserPlus className="h-4 w-4" />}
                 onClick={() => navigate('/clinic/patients/form')}
               >
                 Register Patient
-              </Button>
+              </Button>:undefined
             }
           />
         }
