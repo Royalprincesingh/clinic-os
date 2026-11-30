@@ -3,6 +3,7 @@ import { NotFoundError, BadRequestError } from '../../shared/errors.js';
 import { buildPaginationMeta, type PaginationParams } from '../../shared/pagination.js';
 import { generatePaymentNumber, generateInvoiceNumber } from '../../shared/numbering.js';
 import { PaymentModel } from './model.js';
+import {PatientModel} from '../patients/model.js';
 import {
   InvoiceModel,
   RefundRequestModel as RefundModel,
@@ -20,10 +21,17 @@ import mongoose, { Types } from 'mongoose';
 import dayjs from 'dayjs';
 
 export class PaymentsService {
-  async list(tenantId: string, branchId: string, pagination: PaginationParams) {
-    const filter = { clinicId: tenantId, branchId, archivedAt: null };
+  async list(tenantId: string, branchId: string, pagination: PaginationParams, method?:string) {
+    const filter:Record<string,unknown> = { clinicId: tenantId, branchId, archivedAt: null };
+    if(method){if(!['cash','upi','card','bank_transfer','cheque','wallet','advance_adjustment','insurance'].includes(method))throw new BadRequestError('Invalid payment method');filter.paymentMethod=method;}
+    if(pagination.search){
+      const term=pagination.search.slice(0,120).replace(/[.*+?^${}()|[\]\\]/g,ch=>'\\'+ch);
+      const regex={$regex:term,$options:'i'};
+      const ids=await PatientModel.find({clinicId:{$in:[tenantId,new Types.ObjectId(tenantId)]},$or:[{name:regex},{uhid:regex},{mobile:regex}]}).distinct('_id');
+      filter.$or=[{paymentNumber:regex},{referenceNumber:regex},{transactionId:regex},{patientId:{$in:ids}}];
+    }
     const [items, total] = await Promise.all([
-      PaymentModel.find(filter).populate('patientId','name uhid').sort({ paymentDate: -1 }).skip(pagination.skip).limit(pagination.limit).lean(),
+      PaymentModel.find(filter).populate('patientId','name uhid').sort({ paymentDate: -1,_id:-1 }).skip(pagination.skip).limit(pagination.limit).lean(),
       PaymentModel.countDocuments(filter)
     ]);
     return { items, meta: buildPaginationMeta(pagination.page, pagination.limit, total) };
