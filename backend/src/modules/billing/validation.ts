@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const calculateInvoiceSchema = z.object({
   items: z.array(z.object({
     serviceId: z.string().optional(),
+    medicineId: z.string().optional(),
     itemType: z.string().default('service'),
     description: z.string().min(1).max(300),
     quantity: z.number().int().min(1).max(1000),
@@ -28,6 +29,7 @@ export const createDraftInvoiceSchema = z.object({
   financialYear: z.string().optional(),
   items: z.array(z.object({
     serviceId: z.string().optional(),
+    medicineId: z.string().optional(),
     itemType: z.string().default('service'),
     description: z.string().min(1).max(300),
     quantity: z.number().int().min(1),
