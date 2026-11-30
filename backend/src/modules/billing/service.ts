@@ -143,9 +143,11 @@ export class BillingService {
   async createDraftInvoice(clinicId: string, branchId: string, input: any, actorId?: string) {
     if(!actorId||!Types.ObjectId.isValid(actorId))throw new ForbiddenError('Authenticated billing user required');
     if(!Array.isArray(input.items)||!input.items.length||!Types.ObjectId.isValid(input.patientId))throw new BadRequestError('Select patient and billing items');
-    const kind=input.invoiceType||'consultation';
-    if(!['consultation','follow_up','procedure','service','pharmacy'].includes(kind))throw new BadRequestError('Unsupported bill type');
-    if(input.items.some((i:any)=>(i.itemType==='medicine')!==(kind==='pharmacy')))throw new BadRequestError('Create separate clinic and pharmacy invoices');
+    const requestedKind=input.invoiceType||'consultation';
+    if(!['consultation','follow_up','procedure','service','pharmacy','mixed'].includes(requestedKind))throw new BadRequestError('Unsupported bill type');
+    const hasMedicine=input.items.some((i:any)=>i.itemType==='medicine');
+    const hasService=input.items.some((i:any)=>i.itemType!=='medicine');
+    const kind=hasMedicine?(hasService?'mixed':'pharmacy'):(['consultation','follow_up','procedure','service'].includes(requestedKind)?requestedKind:'consultation');
     const patient = await PatientModel.findOne({ _id: input.patientId, clinicId:{$in:[clinicId,new Types.ObjectId(clinicId)]}, archivedAt: null }).lean();
     if (!patient) throw new NotFoundError('Patient');
     const doctor=input.doctorId?await DoctorModel.findOne({_id:input.doctorId,clinicId:{$in:[clinicId,new Types.ObjectId(clinicId)]},status:'active'}).lean():null;
@@ -187,7 +189,7 @@ export class BillingService {
       ...tenantRefs(clinicId, branchId),
       invoiceNumber,
       financialYear,
-      invoiceType: input.invoiceType || 'consultation',
+      invoiceType: kind,
       patientId: input.patientId,
       patientUhidSnapshot: patient.uhid || '',
       patientNameSnapshot: patient.name,
