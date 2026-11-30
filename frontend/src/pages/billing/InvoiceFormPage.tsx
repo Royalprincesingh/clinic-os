@@ -36,7 +36,7 @@ export default function InvoiceFormPage(){
  const initialId=params.get('patientId')??'';
  const initialPatient=useQuery({queryKey:['billing-selected-patient',initialId],queryFn:()=>patientApi.get(initialId),enabled:!!initialId});
  useEffect(()=>{if(initialPatient.data)setPatient(initialPatient.data);},[initialPatient.data]);
- const doctors=useQuery({queryKey:['bill-doctors'],queryFn:()=>doctorApi.list()});
+ const doctors=useQuery({queryKey:['bill-doctors'],queryFn:()=>doctorApi.list().then(rows=>rows.filter(d=>d.status==='active'))});
  const services=useQuery({queryKey:['bill-services',catalogueTerm],queryFn:()=>billingApi.listServices({search:catalogueTerm,limit:30})});
  const medicines=useQuery({queryKey:['bill-medicines'],queryFn:()=>request<Medicine[]>('/pharmacy/catalogue')});
  const paymentConfig=useQuery({queryKey:['billing-config'],queryFn:()=>request<{upiId:string;upiPayee:string;upiQrImage:string;enabledMethods:string[]}>('/settings/billing-config')});
