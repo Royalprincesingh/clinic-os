@@ -1581,11 +1581,11 @@ export const billingApi = {
   },
 
   deactivateUser(id: string): Promise<any> {
-    return request<any>(`/users/${id}/deactivate`, { method: 'PATCH' });
+    return request<any>(`/users/${id}/deactivate`, { method: 'POST' });
   },
 
   activateUser(id: string): Promise<any> {
-    return request<any>(`/users/${id}/activate`, { method: 'PATCH' });
+    return request<any>(`/users/${id}/activate`, { method: 'POST' });
   },
 
   // ==========================================
