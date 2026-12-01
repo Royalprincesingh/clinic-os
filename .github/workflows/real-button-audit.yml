@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 15
     env:
       CLINIC_ISOLATED_E2E: '1'
-      CORS_ORIGINS: 'http://127.0.0.1:4000,http://localhost:4000'
+      CORS_ORIGINS: 'http://127.0.0.1:4000,http://localhost:4000,http://localhost:5173'
       CLINIC_TEST_PASSWORD: 'Admin@1234'
       MONGODB_URI: 'mongodb://127.0.0.1:27017/clinic_os_e2e_test?replicaSet=rs0&directConnection=true'
       REDIS_URL: 'redis://127.0.0.1:6379'
@@ -43,6 +43,11 @@ jobs:
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:4000/health/ready && exit 0; sleep 2; done
           cat /tmp/clinic-backend.log
           exit 1
+      - name: Verify local development API and browser CORS
+        run: |
+          VITE_API_URL=http://localhost:4000/api/v1 npm run dev -w @clinic-os/frontend > /tmp/clinic-vite.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://localhost:5173/health/ready && break; sleep 2; done
+          node frontend/scripts/api-connectivity-audit.mjs
       - name: Click buttons and verify actual records
         run: node frontend/scripts/real-button-audit.mjs
       - name: Upload test report and failure screenshots
@@ -54,4 +59,5 @@ jobs:
             e2e-results.json
             e2e-*.png
             /tmp/clinic-backend.log
+            /tmp/clinic-vite.log
           if-no-files-found: ignore

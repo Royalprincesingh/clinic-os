@@ -1,7 +1,15 @@
 import path from 'node:path';
+import fs from 'node:fs';
+import dotenv from 'dotenv';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
+const root=path.resolve(__dirname,'..');
+const read=(file:string)=>fs.existsSync(file)?dotenv.parse(fs.readFileSync(file)):{};
+const settings={...read(path.join(root,'.env')),...read(path.join(root,'backend/.env')),...process.env};
+const port=Number(settings.PORT||4000);
+if(!Number.isInteger(port)||port<1||port>65535)throw Error('Invalid backend PORT');
+const target='http://127.0.0.1:'+port;
 export default defineConfig({
   envDir: path.resolve(__dirname, '..'),
   plugins: [react()],
@@ -15,11 +23,12 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:4000',
+        target,
         changeOrigin: true
       },
+      '/health': {target,changeOrigin:true},
       '/socket.io': {
-        target: 'http://localhost:4000',
+        target,
         ws: true,
         changeOrigin: true
       }

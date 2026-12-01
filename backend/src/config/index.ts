@@ -275,7 +275,9 @@ export type AppConfig = typeof config;
 
 export const corsOptions: CorsOptions = {
   origin(origin, callback) {
-    if (!origin || config.cors.origins.includes(origin)) {
+    const loopbacks=new Set(['localhost','127.0.0.1','[::1]']);
+    const localEquivalent=()=>{if(!config.app.isDevelopment||!origin)return false;try{const u=new URL(origin);return loopbacks.has(u.hostname)&&config.cors.origins.some(s=>{try{const allowed=new URL(s);return loopbacks.has(allowed.hostname)&&u.protocol===allowed.protocol&&u.port===allowed.port;}catch{return false;}});}catch{return false;}};
+    if (!origin || config.cors.origins.includes(origin) || localEquivalent()) {
       callback(null, true);
       return;
     }
@@ -287,6 +289,8 @@ export const corsOptions: CorsOptions = {
     'Content-Type',
     'Authorization',
     'X-Clinic-Id',
+    'X-Tenant-Id',
+    'X-XSRF-Token',
     'X-Branch-Id',
     'X-Request-Id',
     'X-CSRF-Token'
