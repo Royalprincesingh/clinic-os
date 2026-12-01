@@ -30,14 +30,16 @@ const clinicSchema=z.object({name:z.string().trim().min(2).max(120),ownerName:z.
 const statusSchema=z.object({status:z.enum(['active','suspended']),reason:z.string().trim().max(400).optional()}).strict().refine(v=>v.status!=='suspended'||(v.reason?.length??0)>=3,'Suspension reason required');
 const parse=<T>(schema:z.ZodType<T>,body:unknown):T=>{const p=schema.safeParse(body);if(!p.success)throw new BadRequestError(p.error.issues.map(i=>i.path.join('.')+': '+i.message).join('; '));return p.data;};
 router.use((_req,res,next)=>{res.set('Cache-Control','no-store');try{settings();next();}catch(e){next(e);}});
-router.post('/login',authRateLimiter,asyncHandler(async(req,res)=>{
- const cfg=settings(),input=parse(loginSchema,req.body);
+export function isPlatformLogin(email:string){return process.env.PLATFORM_ENABLED==='true'&&email.trim().toLowerCase()===process.env.PLATFORM_ADMIN_EMAIL?.trim().toLowerCase();}
+export async function loginPlatform(email:string,password:string){
+ const cfg=settings(),input=parse(loginSchema,{email,password});
  const valid=await bcrypt.compare(input.password,cfg.passwordHash);
  if(!valid||input.email!==cfg.email)throw new UnauthorizedError('Invalid platform credentials');
  const token=crypto.randomBytes(32).toString('hex');
  await PlatformSession.create({tokenHash:hash(token),version:cfg.version,expiresAt:new Date(Date.now()+60*60*1000)});
- sendSuccess(res,{token,email:cfg.email,expiresIn:3600});
-}));
+ return {token,email:cfg.email,expiresIn:3600,role:'super_admin' as const};
+}
+router.post('/login',authRateLimiter,asyncHandler(async(req,res)=>{const input=parse(loginSchema,req.body);sendSuccess(res,await loginPlatform(input.email,input.password));}));
 router.use(asyncHandler(async(req,res,next)=>{
  const cfg=settings(),token=req.header('authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
  if(!token)throw new UnauthorizedError('Platform login required');
@@ -58,6 +60,7 @@ router.get('/clinics',asyncHandler(async(req,res)=>{
 }));
 router.post('/clinics',asyncHandler(async(req,res)=>{
  const input=parse(clinicSchema,req.body);
+ if(isPlatformLogin(input.email))throw new ConflictError('This email is reserved for platform administration');
  const clinicId=new Types.ObjectId(),branchId=new Types.ObjectId(),ownerId=new Types.ObjectId();
  const tenantId=String(clinicId),branchKey=String(branchId);
  const passwordHash=await bcrypt.hash(input.password,config.auth.bcryptSaltRounds);
