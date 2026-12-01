@@ -17,6 +17,7 @@ import {
 } from '../../shared/errors.js';
 import { logger } from '../../shared/logger.js';
 import { buildPaginationMeta, type PaginationParams } from '../../shared/pagination.js';
+import {withCapacity} from '../platform/entitlements.js';
 import {assertSubscriptionAccess} from '../platform/subscriptions.js';
 import { Branch, Clinic } from '../branches/model.js';
 // Import UserModel before ./model.js so users/model.ts registers the active User schema
@@ -593,7 +594,7 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(input.password, config.auth.bcryptSaltRounds);
 
-    const created = await UserModel.create({
+    const created = await withCapacity(clinicId,'staff',async session=>{const [doc]=await UserModel.create([{
       tenantId: clinicId,
       branchId: primaryBranchId,
       name: input.name,
@@ -603,7 +604,7 @@ export class AuthService {
       passwordHash,
       isActive: true,
       createdBy: actor.userId
-    });
+    }],{session});return doc!;});
 
     await UserModel.collection.updateOne(
       { _id: created._id },
