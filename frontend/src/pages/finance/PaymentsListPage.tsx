@@ -27,7 +27,7 @@ export default function PaymentsListPage() {
   const [selectedMethod, setSelectedMethod] = React.useState('all');
 
   const [term,setTerm]=React.useState('');
-  React.useEffect(()=>{const t=window.setTimeout(()=>{setTerm(search.trim());setPage(1);},300);return()=>window.clearTimeout(t);},[search]);
+  React.useEffect(()=>{if(search.trim()===term)return;const t=window.setTimeout(()=>{setTerm(search.trim());setPage(1);},300);return()=>window.clearTimeout(t);},[search,term]);
   const {data:paymentsData,isLoading,isFetching,isError,error,refetch}=useQuery({
     queryKey:['payments-list',page,term,selectedMethod],
     queryFn:()=>api.listPayments({page,limit:20,search:term,method:selectedMethod==='all'?undefined:selectedMethod})
