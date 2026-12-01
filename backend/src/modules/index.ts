@@ -1,7 +1,9 @@
+import {platformRoutes} from './platform/routes.js';
 import {whatsappRoutes} from './whatsapp/routes.js';
 import {notificationsRoutes} from './notifications/routes.js';
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth.js';
+import { operationalAccountsRoutes } from './accounts/operationalRoutes.js';
 import { auditLogsRoutes } from './audit-logs/routes.js';
 import { authRoutes } from './auth/routes.js';
 import { billingRoutes } from './billing/routes.js';
@@ -19,6 +21,7 @@ import { usersRoutes } from './users/routes.js';
 
 export const apiRouter = Router();
 
+apiRouter.use('/platform', platformRoutes);
 apiRouter.use('/auth', authRoutes);
 apiRouter.use(authenticate);
 apiRouter.use('/branches', branchesRoutes);
@@ -31,6 +34,7 @@ apiRouter.use('/pharmacy', pharmacyRoutes);
 apiRouter.use('/doctors', doctorsRoutes);
 apiRouter.use('/expenses', expensesRoutes);
 apiRouter.use('/reports', reportsRoutes);
+apiRouter.use('/accounts',operationalAccountsRoutes);
 apiRouter.use('/settings', settingsRoutes);
 apiRouter.use('/audit-logs', auditLogsRoutes);
 apiRouter.use('/dashboard', dashboardRoutes);

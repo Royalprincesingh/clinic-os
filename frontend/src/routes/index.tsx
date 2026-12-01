@@ -7,6 +7,7 @@ import { ProtectedRoute } from './ProtectedRoute';
 import { ClinicLayout } from '@/layouts';
 
 // Public / Auth
+const PlatformPage = React.lazy(() => import('@/pages/platform/PlatformPage'));
 const LoginPage = React.lazy(() => import('@/auth/LoginPage'));
 const ForgotPasswordPage = React.lazy(() => import('@/auth/ForgotPasswordPage'));
 const ResetPasswordPage = React.lazy(() => import('@/auth/ResetPasswordPage'));
@@ -32,6 +33,7 @@ const RefundsPage = React.lazy(() => import('@/pages/finance/RefundsPage'));
 const PatientAdvancesPage = React.lazy(() => import('@/pages/finance/PatientAdvancesPage'));
 const CreditNotesPage = React.lazy(() => import('@/pages/finance/CreditNotesPage'));
 const DayClosingPage = React.lazy(() => import('@/pages/finance/DayClosingPage'));
+const OperationalLedgerPage = React.lazy(() => import('@/pages/finance/OperationalLedgerPage'));
 const ReportsHubPage = React.lazy(() => import('@/pages/reports/ReportsHubPage'));
 
 function RootDispatcher() {
@@ -47,6 +49,7 @@ export function AppRoutes() {
     <React.Suspense fallback={<LoadingPage />}>
       <Routes>
         {/* PUBLIC AUTH ROUTES (Single Unified Login) */}
+        <Route path="/super-admin/*" element={<PlatformPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -118,6 +121,7 @@ export function AppRoutes() {
             element={<ProtectedRoute requiredPermissions={[PERMISSIONS.EXPENSES_READ]} />}>
             <Route path="expenses" element={<IncomeExpensesPage />} />
           </Route>
+          <Route element={<ProtectedRoute requiredPermissions={[PERMISSIONS.FINANCE_READ]} />}><Route path="accounts" element={<OperationalLedgerPage />} /></Route>
           <Route
             element={<ProtectedRoute requiredPermissions={[PERMISSIONS.REPORTS_VIEW]} />}>
             <Route path="reports" element={<ReportsHubPage />} />

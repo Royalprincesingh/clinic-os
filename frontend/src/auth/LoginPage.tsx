@@ -274,6 +274,10 @@ export default function LoginPage() {
               Set up your password
             </Link>
           </p>
+
+          <p className="mt-4 text-center text-[11px] text-ink-subtle">
+            Powered by Bharat Expert Gen Technologies Pvt. Ltd.
+          </p>
         </motion.div>
       </div>
     </div>

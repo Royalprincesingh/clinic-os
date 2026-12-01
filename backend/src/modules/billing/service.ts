@@ -4,6 +4,7 @@ import {getBillingConfig} from '../settings/billingConfig.js';
 import { ClinicSettingsModel } from '../settings/model.js';
 import { a5PrintService } from '../../services/print/a5PrintService.js';
 import { Medicine } from '../inventory/model.js';
+import {consumeInvoiceStock} from '../pharmacy/stock.js';
 import { Clinic } from '../branches/model.js';
 import { NotFoundError, BadRequestError, ConflictError, ForbiddenError } from '../../shared/errors.js';
 import { buildPaginationMeta, type PaginationParams } from '../../shared/pagination.js';
@@ -278,6 +279,7 @@ export class BillingService {
       const invoice=await InvoiceModel.findOne({_id:invoiceId,clinicId,branchId,status:'draft',isLocked:false}).session(session);
       if(!invoice)throw new ConflictError('Invoice not found or already finalized');
       if(needsInvoiceReview(invoice))throw new ConflictError('Incomplete legacy invoice. Review the original record before finalizing.');
+      await consumeInvoiceStock(clinicId,branchId,invoice,actorId,session);
       invoice.isLocked = true;
       invoice.status = invoice.grandTotalPaise === 0 ? 'paid' : 'unpaid';
       invoice.paymentStatus = invoice.grandTotalPaise === 0 ? 'successful' : 'pending';

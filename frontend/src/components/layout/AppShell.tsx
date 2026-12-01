@@ -37,6 +37,12 @@ export function AppShell() {
             </ErrorBoundary>
           </div>
         </main>
+
+        <footer className="no-print border-t border-border-subtle/50 px-4 py-2 sm:px-6 xl:px-8 flex justify-end items-center">
+          <p className="text-[10px] text-ink-subtle">
+            Powered by <span className="font-medium text-ink-muted">Bharat Expert Gen Technologies Pvt. Ltd.</span>
+          </p>
+        </footer>
       </div>
 
       <CommandPalette open={commandPaletteOpen} onOpenChange={setCommandPaletteOpen} />

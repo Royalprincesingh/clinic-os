@@ -255,9 +255,8 @@ export class AuthService {
     tokens: AuthTokenPair;
     sessionId: string;
   }> {
-    const user = await UserModel.findOne({ email: input.email, archivedAt: null })
-      .select('+passwordHash')
-      .lean<LeanUserWithExtras>();
+    const matches=await UserModel.find({email:input.email,archivedAt:null}).select('+passwordHash').limit(2).lean<LeanUserWithExtras[]>();
+    const user=matches.length===1?matches[0]:undefined;
 
     if (!user) {
       throw new UnauthorizedError('Invalid email or password');
@@ -337,6 +336,7 @@ export class AuthService {
       throw new UnauthorizedError('Invalid email or password');
     }
 
+    if(process.env.PLATFORM_ENABLED==='true'&&!await Clinic.exists({tenantId:user.tenantId,archivedAt:null,isActive:true,status:{$in:['active','trial','onboarding']}}))throw new UnauthorizedError('Clinic workspace is inactive or unavailable');
     await clearFailedLoginAttempts(userId);
 
     const branchIds =
@@ -459,6 +459,7 @@ export class AuthService {
   }
 
   async registerClinic(input: RegisterClinicDto, meta?: RequestMeta) {
+    if(process.env.PLATFORM_ENABLED==='true')throw new ConflictError('Create clinics through the platform administration portal');
     const ownerExists = await UserModel.exists({ role: 'clinic_owner', archivedAt: null });
     if (ownerExists) {
       throw new ConflictError('Initial clinic setup has already been completed');
