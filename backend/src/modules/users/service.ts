@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import {withCapacity} from '../platform/entitlements.js';
 import mongoose, { Types } from 'mongoose';
 import type { UserRole } from '@clinic-os/shared-types';
 import { getPermissionsForRole } from '@clinic-os/permissions';
@@ -240,7 +241,7 @@ export class UsersService {
     );
 
     const passwordHash = await bcrypt.hash(input.password, config.auth.bcryptSaltRounds);
-    const createdDoc = await UserModel.create({
+    const createdDoc = await withCapacity(clinicId,'staff',async session=>{const [doc]=await UserModel.create([{
       tenantId: clinicId,
       branchId: primaryBranchId,
       name: input.name.trim(),
@@ -250,7 +251,7 @@ export class UsersService {
       passwordHash,
       isActive: input.isActive ?? true,
       createdBy: actorCtx.userId
-    });
+    }],{session});return doc!;});
 
     await UserModel.collection.updateOne(
       { _id: createdDoc._id },
