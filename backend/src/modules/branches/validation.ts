@@ -8,6 +8,7 @@ export const createBranchSchema = z.object({
   address: z.string().trim().min(4).max(300),
   city: z.string().trim().min(2).max(80),
   state: z.string().trim().min(2).max(80),
+  postalCode: z.string().trim().min(3).max(20).optional(),
   isPrimary: z.boolean().default(false)
 });
 

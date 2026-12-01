@@ -67,6 +67,38 @@ try{
  const changed=await check('/auth/login',{method:'POST',body:{email:bInput.email,password:'ChangedOwner!2026'}});
  await check('/patients',{token:changed.tokens.accessToken});
  console.log('PASS: plans, manual renewals, idempotent retries, login IDs, password reset and session revocation');
+
+ const dashboard=await check('/platform/dashboard',{token:p});assert.ok(dashboard.total>=2);assert.equal(dashboard.monthlyRevenuePaise,109900);
+ const profile=await check('/platform/clinics/'+a._id+'/profile',{token:p});assert.equal(profile.staff,1);assert.equal(profile.branches,1);
+ await check('/platform/clinics/'+a._id+'/profile',{token:p,method:'PATCH',body:{name:'Isolation Clinic A Updated',primaryMobile:'9000000001',address:'Updated test address',city:'Lucknow',state:'Uttar Pradesh',postalCode:'226001'}});
+ const rev=await check('/platform/revenue',{token:p});assert.ok(rev.items.some(x=>x._id===r1._id));const receipt=await check('/platform/revenue/'+r1._id+'/receipt',{token:p});assert.equal(receipt.paidPaise,109900);
+ const ticket=await check('/workspace-support/support',{token:ta,method:'POST',body:{subject:'Support test',message:'Test only issue'},expected:201});
+ assert.ok((await check('/platform/support',{token:p})).some(x=>x._id===ticket._id));
+ assert.ok(!(await check('/workspace-support/support',{token:changed.tokens.accessToken})).some(x=>x._id===ticket._id));
+ await check('/platform/support/'+ticket._id,{token:p,method:'PATCH',body:{status:'resolved',reply:'Resolved test issue'}});
+ assert.equal((await check('/workspace-support/support',{token:ta})).find(x=>x._id===ticket._id).status,'resolved');
+ const ann=await check('/platform/announcements',{token:p,method:'POST',body:{title:'Test announcement',message:'Clinic A only',tenantId:a._id},expected:201});
+ assert.ok((await check('/workspace-support/announcements',{token:ta})).some(x=>x._id===ann._id));
+ assert.ok(!(await check('/workspace-support/announcements',{token:changed.tokens.accessToken})).some(x=>x._id===ann._id));
+ await check('/platform/announcements/'+ann._id,{token:p,method:'PATCH',body:{active:false}});
+ assert.ok(!(await check('/workspace-support/announcements',{token:ta})).some(x=>x._id===ann._id));
+ assert.ok((await check('/platform/audit',{token:p})).some(x=>x.action==='clinic_profile_updated'));
+ assert.equal((await check('/platform/system-health',{token:p})).database,true);
+ await check('/platform/dashboard',{token:ta,expected:401});
+ await page.getByRole('navigation',{name:'Super Admin navigation'}).getByRole('button',{name:'Dashboard',exact:true}).click();await page.getByRole('heading',{name:'Dashboard',exact:true}).waitFor();await page.getByText('Monthly collections',{exact:true}).waitFor();
+ for(const tab of ['Payments & receipts','Support tickets','Announcements','Audit logs','System health']){await page.getByRole('navigation',{name:'Super Admin navigation'}).getByRole('button',{name:tab,exact:true}).click();await page.getByRole('heading',{name:tab,exact:true}).waitFor();}
+ console.log('PASS: platform dashboard, profile, receipts, support/announcement isolation, audit and health navigation');
+ const limited=await check('/platform/plans',{token:p,method:'POST',body:{name:'Limited test plan',durationDays:30,pricePaise:0,active:true,staffLimit:1,branchLimit:1,disabledModules:['reports']},expected:201});
+ await check('/platform/clinics/'+b.clinicId+'/renew',{token:p,method:'POST',body:{planId:limited._id,requestId:crypto.randomUUID(),paymentMethod:'complimentary',reference:''}});
+ const changedToken=changed.tokens.accessToken;
+ await check('/reports',{token:changedToken,expected:403});
+ await check('/patients',{token:changedToken});
+ await check('/users',{token:changedToken,method:'POST',body:{name:'Extra Staff',email:'extra@example.test',mobile:'9000000001',role:'receptionist',password:'ExtraStaff!2026'},expected:403});
+ const branchInput={code:'BR02',name:'Branch two',phone:'9000000001',address:'Test branch address',city:'Lucknow',state:'Uttar Pradesh',postalCode:'226001',isPrimary:false};
+ await check('/branches',{token:changedToken,method:'POST',body:branchInput,expected:403});
+ const branchCreated=await check('/branches',{token:ta,method:'POST',body:branchInput,expected:201});assert.ok(branchCreated._id);assert.notEqual(branchCreated.branchId,aLogin.user.branchId);
+ console.log('PASS: plan module gates, staff/branch capacity and independent branch creation');
+
  await check('/platform/logout',{token:p,method:'POST'});await check('/platform/clinics',{token:p,expected:401});
  console.log('PASS: platform logout and revocation');
 }finally{await browser.close();}

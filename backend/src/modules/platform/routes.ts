@@ -1,4 +1,5 @@
 import {Router} from 'express';
+import {businessRoutes} from './business.js';
 import {subscriptionRoutes,ClinicSubscription} from './subscriptions.js';
 import crypto from 'node:crypto';
 import mongoose,{Schema,Types} from 'mongoose';
@@ -48,7 +49,7 @@ router.use(asyncHandler(async(req,res,next)=>{
  res.locals.platformActor=cfg.email;res.locals.platformSession=session._id;next();
 }));
 router.post('/logout',asyncHandler(async(_req,res)=>{await PlatformSession.deleteOne({_id:res.locals.platformSession});sendSuccess(res,{loggedOut:true});}));
-router.use(subscriptionRoutes);
+router.use(subscriptionRoutes,businessRoutes);
 router.get('/clinics',asyncHandler(async(req,res)=>{
  const page=Math.max(1,Math.min(100000,Number(req.query.page)||1)),term=String(req.query.search??'').trim().slice(0,100);
  const pattern=term.replace(/[.*+?^${}()|[\]\\]/g,ch=>'\\'+ch);

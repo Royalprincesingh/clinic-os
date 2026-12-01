@@ -12,19 +12,21 @@ import {BadRequestError,ConflictError,NotFoundError,UnauthorizedError,ForbiddenE
 import {sendCreated,sendSuccess} from '../../shared/response.js';
 import {sensitiveRateLimiter} from '../../middleware/rateLimiter.js';
 
-const planSchema=z.object({name:z.string().trim().min(2).max(80),durationDays:z.number().int().min(1).max(3650),pricePaise:z.number().int().min(0).max(100000000),active:z.boolean().default(true)}).strict();
+export const OPTIONAL_MODULES=['expenses','accounts','reports'] as const;
+const planSchema=z.object({staffLimit:z.number().int().min(0).max(100000).default(0),branchLimit:z.number().int().min(0).max(10000).default(0),disabledModules:z.array(z.enum(OPTIONAL_MODULES)).max(3).default([]),name:z.string().trim().min(2).max(80),durationDays:z.number().int().min(1).max(3650),pricePaise:z.number().int().min(0).max(100000000),active:z.boolean().default(true)}).strict();
 const renewalSchema=z.object({planId:z.string().regex(/^[a-f0-9]{24}$/i),requestId:z.string().uuid(),paymentMethod:z.enum(['cash','upi','bank_transfer','card','complimentary']),reference:z.string().trim().max(150).default('')}).strict();
 const passwordSchema=z.object({adminPassword:z.string().min(1).max(128),newPassword:z.string().min(12).max(72).refine(v=>Buffer.byteLength(v,'utf8')<=72)}).strict();
 function parse<T>(s:z.ZodType<T>,body:unknown):T{const p=s.safeParse(body);if(!p.success)throw new BadRequestError(p.error.issues.map(i=>i.path.join('.')+': '+i.message).join('; '));return p.data;}
-const planModel=new Schema({name:{type:String,required:true,unique:true},durationDays:{type:Number,required:true},pricePaise:{type:Number,required:true},active:{type:Boolean,default:true}},{timestamps:true});
-const subModel=new Schema({tenantId:{type:String,required:true,unique:true},planId:{type:Schema.Types.ObjectId,required:true},planName:{type:String,required:true},startsAt:{type:Date,required:true},expiresAt:{type:Date,required:true},pricePaise:{type:Number,required:true}},{timestamps:true});
-const historyModel=new Schema({tenantId:{type:String,required:true,index:true},requestId:{type:String,required:true},planId:{type:Schema.Types.ObjectId,required:true},planName:{type:String,required:true},durationDays:{type:Number,required:true},pricePaise:{type:Number,required:true},paidPaise:{type:Number,required:true},paymentMethod:{type:String,required:true},reference:String,startsAt:{type:Date,required:true},expiresAt:{type:Date,required:true},actor:{type:String,required:true}},{timestamps:true});
+const entitlementFields={staffLimit:{type:Number,default:0},branchLimit:{type:Number,default:0},disabledModules:{type:[String],default:()=>[]}};
+const planModel=new Schema({...entitlementFields,name:{type:String,required:true,unique:true},durationDays:{type:Number,required:true},pricePaise:{type:Number,required:true},active:{type:Boolean,default:true}},{timestamps:true});
+const subModel=new Schema({...entitlementFields,capacityRevision:{type:Number,default:0},tenantId:{type:String,required:true,unique:true},planId:{type:Schema.Types.ObjectId,required:true},planName:{type:String,required:true},startsAt:{type:Date,required:true},expiresAt:{type:Date,required:true},pricePaise:{type:Number,required:true}},{timestamps:true});
+const historyModel=new Schema({...entitlementFields,tenantId:{type:String,required:true,index:true},requestId:{type:String,required:true},planId:{type:Schema.Types.ObjectId,required:true},planName:{type:String,required:true},durationDays:{type:Number,required:true},pricePaise:{type:Number,required:true},paidPaise:{type:Number,required:true},paymentMethod:{type:String,required:true},reference:String,startsAt:{type:Date,required:true},expiresAt:{type:Date,required:true},actor:{type:String,required:true}},{timestamps:true});
 historyModel.index({tenantId:1,requestId:1},{unique:true});
 const eventModel=new Schema({tenantId:{type:String,required:true},ownerId:{type:String,required:true},actor:{type:String,required:true},action:{type:String,required:true}},{timestamps:true});
 export const SubscriptionPlan=mongoose.model('PlatformSubscriptionPlan',planModel);
 export const ClinicSubscription=mongoose.model('PlatformClinicSubscription',subModel);
-const Renewal=mongoose.model('PlatformSubscriptionRenewal',historyModel);
-const CredentialEvent=mongoose.model('PlatformCredentialEvent',eventModel);
+export const Renewal=mongoose.model('PlatformSubscriptionRenewal',historyModel);
+export const CredentialEvent=mongoose.model('PlatformCredentialEvent',eventModel);
 
 export async function assertSubscriptionAccess(tenantId:string){
  if(process.env.PLATFORM_ENABLED!=='true')return;
@@ -57,8 +59,8 @@ subscriptionRoutes.post('/clinics/:id/renew',asyncHandler(async(req,res)=>{
   const current=await ClinicSubscription.findOne({tenantId:c.tenantId}).session(session);
   const now=new Date(),startsAt=current&&current.expiresAt>now?current.expiresAt:now;
   const expiresAt=new Date(startsAt.getTime()+p.durationDays*86400000);
-  const [record]=await Renewal.create([{tenantId:c.tenantId,requestId:input.requestId,planId:p._id,planName:p.name,durationDays:p.durationDays,pricePaise:p.pricePaise,paidPaise:input.paymentMethod==='complimentary'?0:p.pricePaise,paymentMethod:input.paymentMethod,reference:input.reference,startsAt,expiresAt,actor:res.locals.platformActor}],{session});
-  await ClinicSubscription.findOneAndUpdate({tenantId:c.tenantId},{$set:{planId:p._id,planName:p.name,startsAt:current&&current.expiresAt>now?current.startsAt:now,expiresAt,pricePaise:p.pricePaise}},{upsert:true,session,runValidators:true});
+  const [record]=await Renewal.create([{tenantId:c.tenantId,requestId:input.requestId,planId:p._id,planName:p.name,durationDays:p.durationDays,staffLimit:p.staffLimit,branchLimit:p.branchLimit,disabledModules:p.disabledModules,pricePaise:p.pricePaise,paidPaise:input.paymentMethod==='complimentary'?0:p.pricePaise,paymentMethod:input.paymentMethod,reference:input.reference,startsAt,expiresAt,actor:res.locals.platformActor}],{session});
+  await ClinicSubscription.findOneAndUpdate({tenantId:c.tenantId},{$set:{planId:p._id,planName:p.name,startsAt:current&&current.expiresAt>now?current.startsAt:now,expiresAt,pricePaise:p.pricePaise,staffLimit:p.staffLimit,branchLimit:p.branchLimit,disabledModules:p.disabledModules}},{upsert:true,session,runValidators:true});
   result=record;
  });}finally{await session.endSession();}
  sendSuccess(res,result,'Subscription renewed; payment recorded manually');
