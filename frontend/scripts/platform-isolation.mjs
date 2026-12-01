@@ -14,13 +14,13 @@ const clinic=(suffix)=>({name:'Isolation Clinic '+suffix,ownerName:'Test Owner '
 const login=async(email,expected=200)=>check('/auth/login',{method:'POST',body:{email,password:ownerPassword},expected});
 try{
  await check('/platform/clinics',{expected:401});
- await page.goto(root+'/super-admin/login');await page.getByLabel('Email',{exact:true}).fill(adminEmail);await page.getByLabel('Password',{exact:true}).fill(adminPassword);await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('heading',{name:'Clinics',exact:true}).waitFor();
+ await page.goto(root+'/login');await page.locator('input[type=email]').fill(adminEmail);await page.locator('input[type=password]').fill(adminPassword);await page.locator('button[type=submit]').click();await page.waitForURL('**/super-admin/dashboard');await page.getByRole('heading',{name:'Clinics',exact:true}).waitFor();
  await page.getByRole('button',{name:'Create clinic',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Create clinic'});
  const aInput=clinic('A');
  for(const [key,label] of [['name','Clinic name'],['ownerName','Owner name'],['email','Owner login email'],['mobile','Mobile'],['password','Initial owner password'],['address','Address'],['city','City'],['state','State'],['postalCode','Postal code']])await dialog.getByLabel(label,{exact:true}).fill(aInput[key]);
  await dialog.getByRole('button',{name:'Create clinic',exact:true}).click();await page.getByText(aInput.name,{exact:true}).waitFor();
- const platform=await check('/platform/login',{method:'POST',body:{email:adminEmail,password:adminPassword}});
- const p=platform.token,bInput=clinic('B');
+ const shared=await check('/auth/login',{method:'POST',body:{email:adminEmail,password:adminPassword}});assert.equal(shared.role,'super_admin');assert.ok(!shared.tokens);await check('/auth/login',{method:'POST',body:{email:adminEmail,password:'wrong-password'},expected:401});
+ const p=shared.platform.token,bInput=clinic('B');
  const b=await check('/platform/clinics',{token:p,method:'POST',body:bInput,expected:201});
  const list=await check('/platform/clinics',{token:p});const a=list.items.find(x=>x.name===aInput.name);assert.ok(a);assert.notEqual(a._id,b.clinicId);
  await check('/platform/clinics',{token:p,method:'POST',body:bInput,expected:409});
@@ -44,6 +44,29 @@ try{
  await check('/platform/clinics/'+b.clinicId+'/status',{token:p,method:'PATCH',body:{status:'active'}});
  const resumed=await login(bInput.email);await check('/patients',{token:resumed.tokens.accessToken});
  console.log('PASS: suspension, reactivation, unaffected clinic');
+
+ const ownerPage=await browser.newPage();
+ await ownerPage.goto(root+'/login');await ownerPage.locator('input[type=email]').fill(aInput.email);await ownerPage.locator('input[type=password]').fill(ownerPassword);await ownerPage.locator('button[type=submit]').click();await ownerPage.waitForURL('**/clinic/dashboard');await ownerPage.goto(root+'/super-admin/dashboard');await ownerPage.waitForURL('**/clinic/dashboard');await ownerPage.close();
+ console.log('PASS: shared login and role-specific dashboard redirects');
+ const plan=await check('/platform/plans',{token:p,method:'POST',body:{name:'Monthly test plan',durationDays:30,pricePaise:99900,active:true},expected:201});
+ const plan2=await check('/platform/plans/'+plan._id,{token:p,method:'PATCH',body:{name:'Monthly test plan',durationDays:30,pricePaise:109900,active:true}});
+ assert.equal(plan2.pricePaise,109900);
+ const detail=await check('/platform/clinics/'+b.clinicId+'/subscription',{token:p});
+ const owner=detail.owners.find(x=>x.email===bInput.email);assert.ok(owner);assert.ok(!('passwordHash' in owner));assert.equal(detail.status,'unassigned');
+ const renewal={planId:plan._id,requestId:crypto.randomUUID(),paymentMethod:'upi',reference:'TEST-ONLY'};
+ const r1=await check('/platform/clinics/'+b.clinicId+'/renew',{token:p,method:'POST',body:renewal});
+ const repeat=await check('/platform/clinics/'+b.clinicId+'/renew',{token:p,method:'POST',body:renewal});assert.equal(repeat._id,r1._id);
+ const r2=await check('/platform/clinics/'+b.clinicId+'/renew',{token:p,method:'POST',body:{...renewal,requestId:crypto.randomUUID(),paymentMethod:'complimentary',reference:''}});
+ assert.equal(r2.startsAt,r1.expiresAt);assert.equal(new Date(r2.expiresAt)-new Date(r1.expiresAt),30*86400000);assert.equal(r2.paidPaise,0);
+ const history=await check('/platform/clinics/'+b.clinicId+'/subscription',{token:p});assert.equal(history.history.length,2);assert.equal(history.subscription.expiresAt,r2.expiresAt);
+ const resetPath='/platform/clinics/'+b.clinicId+'/owners/'+owner._id+'/reset-password';
+ await check(resetPath,{token:p,method:'POST',body:{adminPassword:'wrong',newPassword:'ChangedOwner!2026'},expected:403});
+ await check(resetPath,{token:p,method:'POST',body:{adminPassword,newPassword:'ChangedOwner!2026'}});
+ await check('/patients',{token:resumed.tokens.accessToken,expected:401});
+ await login(bInput.email,401);
+ const changed=await check('/auth/login',{method:'POST',body:{email:bInput.email,password:'ChangedOwner!2026'}});
+ await check('/patients',{token:changed.tokens.accessToken});
+ console.log('PASS: plans, manual renewals, idempotent retries, login IDs, password reset and session revocation');
  await check('/platform/logout',{token:p,method:'POST'});await check('/platform/clinics',{token:p,expected:401});
  console.log('PASS: platform logout and revocation');
 }finally{await browser.close();}
