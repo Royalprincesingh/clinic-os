@@ -287,9 +287,11 @@ export const corsOptions: CorsOptions = {
     'Content-Type',
     'Authorization',
     'X-Clinic-Id',
+    'X-Tenant-Id',
     'X-Branch-Id',
     'X-Request-Id',
-    'X-CSRF-Token'
+    'X-CSRF-Token',
+    'X-Installation-Token'
   ],
   exposedHeaders: ['X-Request-Id', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'Retry-After']
 };
