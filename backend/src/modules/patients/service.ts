@@ -1,4 +1,5 @@
 import dayjs from 'dayjs';
+import {indiaDate,visitCounts} from './visits.js';
 import { NotFoundError } from '../../shared/errors.js';
 import { buildPaginationMeta, type PaginationParams } from '../../shared/pagination.js';
 import { getNextSequence } from '../../utils/numbering.js';
@@ -133,15 +134,16 @@ export class PatientsService {
   }
 
   async getStats(clinicId: string, branchId: string) {
-    const startOfToday = dayjs().startOf('day').toDate();
-    const endOfToday = dayjs().endOf('day').toDate();
+    const day=indiaDate();
+    const startOfToday=new Date(day+'T00:00:00+05:30');
+    const endOfToday=new Date(day+'T23:59:59.999+05:30');
 
     const baseFilter = {
       $or: [{ clinicId }, { tenantId: clinicId }],
       archivedAt: null
     };
 
-    const [total, newToday, active, repeatToday] = await Promise.all([
+    const [total, newToday, active, visits] = await Promise.all([
       PatientModel.countDocuments(baseFilter),
       PatientModel.countDocuments({
         ...baseFilter,
@@ -151,17 +153,14 @@ export class PatientsService {
         ...baseFilter,
         status: 'active'
       }),
-      PatientModel.countDocuments({
-        ...baseFilter,
-        totalVisits: { $gt: 1 },
-        lastVisitAt: { $gte: startOfToday, $lte: endOfToday }
-      })
+      visitCounts(clinicId,branchId,day)
     ]);
 
     return {
       total,
       newToday,
-      repeatToday,
+      repeatToday:visits.repeat,
+      visitsToday:visits.total,
       active
     };
   }

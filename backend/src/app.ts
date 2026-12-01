@@ -85,7 +85,7 @@ export function createApp(): Express {
   app.use(requestLogger);
 
   // Security headers, CORS, cookies & body parsing
-  app.use(helmet());
+  app.use(helmet({contentSecurityPolicy:{directives:{'upgrade-insecure-requests':config.app.isProduction?[]:null,'frame-src':["'self'",'blob:']}}}));
   app.use(cors(corsOptions));
   app.use(cookieParser(config.auth.cookieSecret) as unknown as RequestHandler);
   app.use(express.json({ limit: '2mb' }));
@@ -153,16 +153,17 @@ export function createApp(): Express {
     ? path.resolve(process.cwd(), 'frontend/dist')
     : path.resolve(process.cwd(), '../frontend/dist');
   if (fs.existsSync(frontendDist)) {
-    app.use(express.static(frontendDist));
+    app.use(express.static(frontendDist,{setHeaders:(res,file)=>{if(file.endsWith('.html'))res.setHeader('Cache-Control','no-store');}}));
     app.get('*', (req, res, next) => {
       if (
         req.path.startsWith('/api') ||
         req.path.startsWith('/health') ||
         req.path.startsWith('/docs') ||
-        req.path.startsWith('/socket.io')
+        req.path.startsWith('/socket.io') || req.path.startsWith('/assets/') || path.extname(req.path)!==''
       ) {
         return next();
       }
+      res.setHeader('Cache-Control','no-store');
       res.sendFile(path.join(frontendDist, 'index.html'));
     });
   }

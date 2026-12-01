@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { requireTenantContext, validate } from '../../middleware/index.js';
 import { authorize } from '../../middleware/authorize.js';
 import { PERMISSIONS } from '@clinic-os/permissions';
-import { Medicine, MedicineUnit } from '../inventory/model.js';
+import { Medicine, MedicineUnit, MedicineBatch, StockMovement } from '../inventory/model.js';
+import {receiveStock,recordPhysicalReturn} from './stock.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { sendSuccess, sendCreated } from '../../shared/response.js';
 import { NotFoundError, BadRequestError, ConflictError } from '../../shared/errors.js';
@@ -52,5 +53,24 @@ router.patch('/catalogue/:id',write,validate({params:z.object({id:z.string().reg
  if(!saved)throw new ConflictError('Medicine changed in another session. Reload and edit again.');
  await createAuditLog({clinicId:req.tenantId!,branchId:req.branchId,actorId:req.actor?.userId,module:'pharmacy',resourceType:'medicine',resourceId:saved._id,action:'update',summary:'Medicine catalogue updated',previousSnapshot:before,newSnapshot:{sku:saved.sku,name:saved.name,defaultMrpPaise:saved.defaultMrpPaise,defaultSellingPricePaise:saved.defaultSellingPricePaise,prescriptionRequired:saved.prescriptionRequired,regulatorySchedule:saved.regulatorySchedule,status:saved.status},severity:'info'});
  sendSuccess(res,saved,'Medicine updated successfully');
+}));
+router.get('/stock',authorize([PERMISSIONS.PHARMACY_READ]),asyncHandler(async(req,res)=>{
+ const rows=await MedicineBatch.find({clinicId:req.tenantId,branchId:req.branchId}).sort({expiryDate:1}).lean();
+ sendSuccess(res,rows);
+}));
+router.get('/stock/movements',authorize([PERMISSIONS.PHARMACY_READ]),asyncHandler(async(req,res)=>{
+ const rows=await StockMovement.find({clinicId:req.tenantId,branchId:req.branchId}).sort({movementDate:-1}).limit(100).lean();
+ sendSuccess(res,rows);
+}));
+router.post('/stock/:id/receive',write,validate({params:z.object({id:z.string().regex(/^[a-f0-9]{24}$/i)}),body:z.object({batchNumber:z.string().trim().min(1).max(60).toUpperCase(),expiry:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),quantity:z.number().int().min(1).max(100000),purchasePricePaise:z.number().int().min(0).max(100000000)})}),asyncHandler(async(req,res)=>{
+ sendCreated(res,await receiveStock(req.tenantId!,req.branchId!,req.params.id!,req.body,req.actor!.userId),'Stock received');
+}));
+router.get('/stock/invoice/:id',authorize([PERMISSIONS.PHARMACY_READ]),validate({params:z.object({id:z.string().regex(/^[a-f0-9]{24}$/i)})}),asyncHandler(async(req,res)=>{
+ const rows=await StockMovement.find({clinicId:req.tenantId,branchId:req.branchId,referenceType:'Invoice',referenceId:req.params.id}).sort({movementDate:1}).lean();
+ const sales=rows.filter(r=>r.movementType==='sale_out').map(r=>({...r,returnableQuantity:-r.quantityDelta-rows.filter(x=>String(x.returnOfMovementId)===String(r._id)).reduce((n,x)=>n+x.quantityDelta,0)}));
+ sendSuccess(res,sales);
+}));
+router.post('/stock/movements/:id/return',write,validate({params:z.object({id:z.string().regex(/^[a-f0-9]{24}$/i)}),body:z.object({quantity:z.number().int().min(1).max(100000),reason:z.string().trim().min(3).max(500),requestId:z.string().uuid()})}),asyncHandler(async(req,res)=>{
+ sendCreated(res,await recordPhysicalReturn(req.tenantId!,req.branchId!,req.params.id!,req.body,req.actor!.userId),'Physical return recorded in quarantine');
 }));
 export const pharmacyRoutes=router;

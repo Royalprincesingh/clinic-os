@@ -246,8 +246,10 @@ export interface IStockMovement extends Document {
   quantityDelta: number;
   balanceAfter: number;
   unitCostPaise: number; // Stored in paise
-  referenceType?: 'GoodsReceipt' | 'PharmacySale' | 'PharmacyReturn' | 'PurchaseReturn' | 'ManualAdjustment' | 'StockTransfer';
+  referenceType?: 'GoodsReceipt' | 'PharmacySale' | 'PharmacyReturn' | 'PurchaseReturn' | 'ManualAdjustment' | 'StockTransfer' | 'Invoice';
   referenceId?: Types.ObjectId;
+  returnOfMovementId?: Types.ObjectId;
+  returnRequestId?: string;
   reason?: string;
   movementDate: Date;
   createdBy?: Types.ObjectId;
@@ -282,9 +284,11 @@ const StockMovementSchema = new Schema<IStockMovement>(
     unitCostPaise: paiseField(true, 0),
     referenceType: {
       type: String,
-      enum: ['GoodsReceipt', 'PharmacySale', 'PharmacyReturn', 'PurchaseReturn', 'ManualAdjustment', 'StockTransfer'],
+      enum: ['GoodsReceipt', 'PharmacySale', 'PharmacyReturn', 'PurchaseReturn', 'ManualAdjustment', 'StockTransfer', 'Invoice'],
     },
     referenceId: { type: Schema.Types.ObjectId },
+    returnOfMovementId: { type: Schema.Types.ObjectId, ref: 'StockMovement' },
+    returnRequestId: { type: String },
     reason: { type: String, trim: true },
     movementDate: { type: Date, required: true, default: Date.now },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
@@ -295,6 +299,7 @@ const StockMovementSchema = new Schema<IStockMovement>(
 
 StockMovementSchema.index({ clinicId: 1, branchId: 1, medicineId: 1, movementDate: -1 });
 StockMovementSchema.index({ clinicId: 1, referenceType: 1, referenceId: 1 });
+StockMovementSchema.index({clinicId:1,branchId:1,returnRequestId:1},{unique:true,partialFilterExpression:{returnRequestId:{$type:'string'}}});
 
 export const MedicineCategory =
   (mongoose.models.MedicineCategory as mongoose.Model<IMedicineCategory>) ||
