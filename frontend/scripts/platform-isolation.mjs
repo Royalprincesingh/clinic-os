@@ -67,6 +67,27 @@ try{
  const changed=await check('/auth/login',{method:'POST',body:{email:bInput.email,password:'ChangedOwner!2026'}});
  await check('/patients',{token:changed.tokens.accessToken});
  console.log('PASS: plans, manual renewals, idempotent retries, login IDs, password reset and session revocation');
+
+ const dashboard=await check('/platform/dashboard',{token:p});assert.ok(dashboard.total>=2);assert.equal(dashboard.monthlyRevenuePaise,109900);
+ const profile=await check('/platform/clinics/'+a._id+'/profile',{token:p});assert.equal(profile.staff,1);assert.equal(profile.branches,1);
+ await check('/platform/clinics/'+a._id+'/profile',{token:p,method:'PATCH',body:{name:'Isolation Clinic A Updated',primaryMobile:'9000000001',address:'Updated test address',city:'Lucknow',state:'Uttar Pradesh',postalCode:'226001'}});
+ const rev=await check('/platform/revenue',{token:p});assert.ok(rev.items.some(x=>x._id===r1._id));const receipt=await check('/platform/revenue/'+r1._id+'/receipt',{token:p});assert.equal(receipt.paidPaise,109900);
+ const ticket=await check('/workspace-support/support',{token:ta,method:'POST',body:{subject:'Support test',message:'Test only issue'},expected:201});
+ assert.ok((await check('/platform/support',{token:p})).some(x=>x._id===ticket._id));
+ assert.ok(!(await check('/workspace-support/support',{token:changed.tokens.accessToken})).some(x=>x._id===ticket._id));
+ await check('/platform/support/'+ticket._id,{token:p,method:'PATCH',body:{status:'resolved',reply:'Resolved test issue'}});
+ assert.equal((await check('/workspace-support/support',{token:ta})).find(x=>x._id===ticket._id).status,'resolved');
+ const ann=await check('/platform/announcements',{token:p,method:'POST',body:{title:'Test announcement',message:'Clinic A only',tenantId:a._id},expected:201});
+ assert.ok((await check('/workspace-support/announcements',{token:ta})).some(x=>x._id===ann._id));
+ assert.ok(!(await check('/workspace-support/announcements',{token:changed.tokens.accessToken})).some(x=>x._id===ann._id));
+ await check('/platform/announcements/'+ann._id,{token:p,method:'PATCH',body:{active:false}});
+ assert.ok(!(await check('/workspace-support/announcements',{token:ta})).some(x=>x._id===ann._id));
+ assert.ok((await check('/platform/audit',{token:p})).some(x=>x.action==='clinic_profile_updated'));
+ assert.equal((await check('/platform/system-health',{token:p})).database,true);
+ await check('/platform/dashboard',{token:ta,expected:401});
+ await page.getByRole('navigation',{name:'Super Admin navigation'}).getByRole('button',{name:'Dashboard',exact:true}).click();await page.getByRole('heading',{name:'Dashboard',exact:true}).waitFor();await page.getByText('Monthly collections',{exact:true}).waitFor();
+ for(const tab of ['Payments & receipts','Support tickets','Announcements','Audit logs','System health']){await page.getByRole('navigation',{name:'Super Admin navigation'}).getByRole('button',{name:tab,exact:true}).click();await page.getByRole('heading',{name:tab,exact:true}).waitFor();}
+ console.log('PASS: platform dashboard, profile, receipts, support/announcement isolation, audit and health navigation');
  await check('/platform/logout',{token:p,method:'POST'});await check('/platform/clinics',{token:p,expected:401});
  console.log('PASS: platform logout and revocation');
 }finally{await browser.close();}
