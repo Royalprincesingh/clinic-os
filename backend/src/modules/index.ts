@@ -1,3 +1,4 @@
+import {platformRoutes} from './platform/routes.js';
 import {whatsappRoutes} from './whatsapp/routes.js';
 import {notificationsRoutes} from './notifications/routes.js';
 import { Router } from 'express';
@@ -20,6 +21,7 @@ import { usersRoutes } from './users/routes.js';
 
 export const apiRouter = Router();
 
+apiRouter.use('/platform', platformRoutes);
 apiRouter.use('/auth', authRoutes);
 apiRouter.use(authenticate);
 apiRouter.use('/branches', branchesRoutes);
