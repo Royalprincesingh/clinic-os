@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { PERMISSIONS } from '@clinic-os/permissions';
 import { LoadingPage } from '@/components/layout/LoadingPage';
 import { useAuth } from '@/hooks/useAuth';
+import {getPlatformToken} from '@/lib/platformSession';
 import { ProtectedRoute } from './ProtectedRoute';
 import { ClinicLayout } from '@/layouts';
 
@@ -38,6 +39,7 @@ const ReportsHubPage = React.lazy(() => import('@/pages/reports/ReportsHubPage')
 
 function RootDispatcher() {
   const { user, isAuthenticated } = useAuth();
+  if(getPlatformToken())return <Navigate to="/super-admin/dashboard" replace/>;
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
@@ -49,6 +51,7 @@ export function AppRoutes() {
     <React.Suspense fallback={<LoadingPage />}>
       <Routes>
         {/* PUBLIC AUTH ROUTES (Single Unified Login) */}
+        <Route path="/super-admin/login" element={<Navigate to="/login" replace/>} />
         <Route path="/super-admin/*" element={<PlatformPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
