@@ -26,3 +26,20 @@ Use the existing backup.mjs script and the new scheduled-backup.mjs wrapper. Set
 - UPI payment links are not gateway confirmation. Staff verifies actual payments.
 - Existing user sessions should sign in again after changes to permissions.
 - Do not label CI/source code checks as production verification.
+
+## Operational accounting release notes
+
+The Accounting workspace at `/clinic/accounts` exposes branch-scoped source-derived double-entry reports and Excel export. It reads a MongoDB snapshot and reconciles patient receivables and advance balances; it does not write accounting entries back to the old journal collections. It is available to the clinic owner and accountant, subject to their effective permissions. Non-cash payments are mapped to settlement clearing, not assumed bank deposits. Refunds reopen patient receivables under the current billing workflow. An advance receipt appears once, as an asset receipt and a liability. Unmatched source records produce visible exceptions, not balancing plug entries.
+
+This is an operational ledger, **not a complete statutory general ledger**. Opening balances, existing journal migration, supplier liabilities, inventory costs, unpaid expenses, bank settlements and manual vouchers still require a separately reviewed accounting migration and accounting policy. The old Phase 7 test suite remains a release gap for those legacy features; do not claim those tests pass. Do not re-enable the legacy accounting router merely to remove HTTP 404s: its journal schema conflicts with the billing journal schema and the old postings are not reconciled to the current source records.
+
+## Production rollout checklist
+
+The following is an operator checklist, not an automatic deployment. Confirm the actual production hostname, SSH access, repository checkout, service manager, current release, and verified encrypted backup first.
+
+1. On staging, check out the approved commit; use Node 22 and install dependencies with `npm ci`. Keep the existing secrets and MongoDB database configuration separate from Git.
+2. Run `npm run lint`, `npm run build`, and the applicable isolated integration and browser tests. The 52 targeted monetary, policy and operational-ledger regression tests must pass. Do not silently skip a failing legacy test when assessing full accounting scope.
+3. Verify that MongoDB is a writable replica set, Redis is available, and the authenticated application can generate PDFs using its installed Chromium executable. Confirm that the production reverse proxy terminates HTTPS and preserves the correct host and forwarding headers.
+4. Run the operational ledger against a snapshot or restored copy of the production data and review every exception. No database migration is authorized merely by deploying the source-derived ledger.
+5. After backup and a planned change window, deploy the reviewed build using the existing service manager. Verify `/health/ready`, login, a test branch billing transaction, date-wise ledger, Excel export, authorization and PDF generation. Roll back to the previous release if any gate fails.
+6. Physical A5 acceptance: configure the actual printer, load A5 stock, print a clearly labelled dummy invoice at 100% scale, verify readable amounts/QR (if applicable), margins, page size and no clipping. Reprint and check that invoice count does not increase. No printer was configured on the development Mac during this audit, so PDF generation is verified but physical printing is not.

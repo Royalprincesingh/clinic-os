@@ -21,7 +21,7 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - name: Isolated monetary and configuration regression tests
-        run: npm exec -w @clinic-os/backend -- vitest run src/tests/billing-tax-regression.test.ts src/modules/settings/billingConfig.test.ts src/modules/pharmacy/prescriptionPolicy.test.ts src/tests/module-permissions.test.ts
+        run: npm exec -w @clinic-os/backend -- vitest run src/tests/billing-tax-regression.test.ts src/modules/settings/billingConfig.test.ts src/modules/pharmacy/prescriptionPolicy.test.ts src/tests/module-permissions.test.ts src/tests/operational-ledger.test.ts
       - name: Install browser for UI checks
         run: npm exec -w @clinic-os/frontend -- playwright install --with-deps chromium
       - name: Mocked browser interaction and responsive smoke checks
