@@ -1,4 +1,5 @@
 import type { CookieOptions, Request, Response } from 'express';
+import {isPlatformLogin,loginPlatform} from '../platform/routes.js';
 import { config } from '../../config/index.js';
 import { extractRefreshTokenFromRequest } from '../../middleware/auth.js';
 import { UnauthorizedError } from '../../shared/errors.js';
@@ -37,6 +38,13 @@ function extractRequestMeta(req: Request) {
 }
 
 export const loginController = asyncHandler(async (req: Request, res: Response) => {
+  const input=req.body as LoginDto;
+  res.set('Cache-Control','no-store');
+  if(isPlatformLogin(input.email)){
+    const platform=await loginPlatform(input.email,input.password);
+    res.clearCookie('refreshToken',getClearCookieOptions());
+    success(res,{role:'super_admin',platform},'Logged in successfully');return;
+  }
   const result = await authService.login(
     req.body as LoginDto & { deviceId?: string; deviceName?: string },
     extractRequestMeta(req)
@@ -49,6 +57,7 @@ export const loginController = asyncHandler(async (req: Request, res: Response) 
   success(
     res,
     {
+      role: result.user.role,
       user: result.user,
       tokens: result.tokens,
       sessionId: result.sessionId,
