@@ -6,6 +6,7 @@ import {Clinic} from '../branches/model.js';
 import {UserModel} from '../users/model.js';
 import {Session,RefreshToken,PasswordResetToken} from '../auth/model.js';
 import {config} from '../../config/index.js';
+import {cacheDel} from '../../config/redis.js';
 import {asyncHandler} from '../../utils/asyncHandler.js';
 import {BadRequestError,ConflictError,NotFoundError,UnauthorizedError,ForbiddenError} from '../../shared/errors.js';
 import {sendCreated,sendSuccess} from '../../shared/response.js';
@@ -79,5 +80,6 @@ subscriptionRoutes.post('/clinics/:id/owners/:ownerId/reset-password',sensitiveR
   await PasswordResetToken.updateMany({userId:owner._id,isUsed:false},{$set:{isUsed:true,usedAt:now}},{session});
   await CredentialEvent.create([{tenantId:c.tenantId,ownerId,actor:res.locals.platformActor,action:'reset_password'}],{session});
  });}finally{await session.endSession();}
+ await cacheDel([`auth:failed:${ownerId}`,`auth:lockout:${ownerId}`]);
  sendSuccess(res,{reset:true},'Owner password reset and prior sessions revoked');
 }));
