@@ -1,4 +1,5 @@
 import {Router} from 'express';
+import {subscriptionRoutes,ClinicSubscription} from './subscriptions.js';
 import crypto from 'node:crypto';
 import mongoose,{Schema,Types} from 'mongoose';
 import bcrypt from 'bcryptjs';
@@ -45,12 +46,15 @@ router.use(asyncHandler(async(req,res,next)=>{
  res.locals.platformActor=cfg.email;res.locals.platformSession=session._id;next();
 }));
 router.post('/logout',asyncHandler(async(_req,res)=>{await PlatformSession.deleteOne({_id:res.locals.platformSession});sendSuccess(res,{loggedOut:true});}));
+router.use(subscriptionRoutes);
 router.get('/clinics',asyncHandler(async(req,res)=>{
  const page=Math.max(1,Math.min(100000,Number(req.query.page)||1)),term=String(req.query.search??'').trim().slice(0,100);
  const pattern=term.replace(/[.*+?^${}()|[\]\\]/g,ch=>'\\'+ch);
  const filter=term?{$or:[{name:{$regex:pattern,$options:'i'}},{clinicCode:{$regex:pattern,$options:'i'}},{primaryEmail:{$regex:pattern,$options:'i'}}]}:{};
- const [items,total,active,suspended]=await Promise.all([Clinic.find(filter).select('name clinicCode primaryEmail primaryMobile city state status isActive createdAt').sort({createdAt:-1,_id:-1}).skip((Math.floor(page)-1)*20).limit(20).lean(),Clinic.countDocuments(filter),Clinic.countDocuments({isActive:true,status:{$nin:['suspended','cancelled','archived']}}),Clinic.countDocuments({status:'suspended'})]);
- sendSuccess(res,{items,total,active,suspended,page:Math.floor(page),totalPages:Math.max(1,Math.ceil(total/20))});
+ const [items,total,active,suspended]=await Promise.all([Clinic.find(filter).select('tenantId name clinicCode primaryEmail primaryMobile city state status isActive createdAt').sort({createdAt:-1,_id:-1}).skip((Math.floor(page)-1)*20).limit(20).lean(),Clinic.countDocuments(filter),Clinic.countDocuments({isActive:true,status:{$nin:['suspended','cancelled','archived']}}),Clinic.countDocuments({status:'suspended'})]);
+ const subscriptions=await ClinicSubscription.find({tenantId:{$in:items.map(c=>c.tenantId)}}).lean();
+ const rows=items.map(c=>{const sub=subscriptions.find(s=>s.tenantId===c.tenantId);return {...c,subscription:sub?{planName:sub.planName,expiresAt:sub.expiresAt,status:sub.expiresAt.getTime()<=Date.now()?'expired':'active'}:null};});
+ sendSuccess(res,{items:rows,total,active,suspended,page:Math.floor(page),totalPages:Math.max(1,Math.ceil(total/20))});
 }));
 router.post('/clinics',asyncHandler(async(req,res)=>{
  const input=parse(clinicSchema,req.body);
