@@ -22,6 +22,7 @@ const sessions=new Schema({tokenHash:{type:String,required:true,unique:true},ver
 const events=new Schema({actor:{type:String,required:true},clinicId:{type:String,required:true},action:{type:String,required:true},reason:String},{timestamps:true});
 const PlatformSession=mongoose.model('PlatformSession',sessions);
 const PlatformEvent=mongoose.model('PlatformEvent',events);
+const PlatformOwnerEmail=mongoose.model('PlatformOwnerEmail',new Schema({_id:{type:String,required:true}},{timestamps:true}));
 const router=Router();
 const loginSchema=z.object({email:z.string().trim().email().toLowerCase(),password:z.string().min(1).max(128)}).strict();
 const clinicSchema=z.object({name:z.string().trim().min(2).max(120),ownerName:z.string().trim().min(2).max(100),email:z.string().trim().email().toLowerCase(),mobile:z.string().trim().regex(/^\+?[0-9]{10,15}$/),password:z.string().min(12).max(72).refine(v=>Buffer.byteLength(v,'utf8')<=72,'Password must be at most 72 bytes'),address:z.string().trim().min(3).max(400),city:z.string().trim().min(2).max(100),state:z.string().trim().min(2).max(100),postalCode:z.string().trim().min(3).max(20)}).strict();
@@ -60,6 +61,7 @@ router.post('/clinics',asyncHandler(async(req,res)=>{
  try{
   await session.withTransaction(async()=>{
    if(await UserModel.exists({email:input.email}).session(session))throw new ConflictError('Owner email is already in use. Use a unique clinic login email.');
+   await PlatformOwnerEmail.create([{_id:input.email}],{session});
    await Clinic.create([{_id:clinicId,tenantId,clinicCode:'CL-'+tenantId.toUpperCase(),slug:'clinic-'+tenantId,name:input.name,ownerUserId:ownerId,primaryEmail:input.email,primaryMobile:input.mobile,address:input.address,city:input.city,state:input.state,postalCode:input.postalCode,status:'active',isActive:true,onboardedAt:new Date()}],{session});
    await Branch.create([{_id:branchId,clinicId,tenantId,branchId:branchKey,branchCode:'MAIN',name:'Main Branch',isHeadquarters:true,phone:input.mobile,email:input.email,address:input.address,city:input.city,state:input.state,postalCode:input.postalCode,status:'active',isActive:true}],{session});
    await UserModel.create([{_id:ownerId,tenantId,branchId:branchKey,name:input.ownerName,email:input.email,mobile:input.mobile,role:'clinic_owner',passwordHash,isActive:true}],{session});
