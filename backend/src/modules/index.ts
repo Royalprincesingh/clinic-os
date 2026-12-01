@@ -1,3 +1,4 @@
+import {clinicSupportRoutes} from './platform/business.js';
 import {platformRoutes} from './platform/routes.js';
 import {whatsappRoutes} from './whatsapp/routes.js';
 import {notificationsRoutes} from './notifications/routes.js';
@@ -24,6 +25,7 @@ export const apiRouter = Router();
 apiRouter.use('/platform', platformRoutes);
 apiRouter.use('/auth', authRoutes);
 apiRouter.use(authenticate);
+apiRouter.use('/workspace-support',clinicSupportRoutes);
 apiRouter.use('/branches', branchesRoutes);
 apiRouter.use('/users', usersRoutes);
 apiRouter.use('/patients', patientsRoutes);
