@@ -21,7 +21,7 @@ try{
   const out=[];
   for(const path of paths){
    for(const base of ['',direct]){
-    try{const res=await fetch(base+'/api/v1'+path,{headers,credentials:'omit'});const json=await res.json();out.push({path,mode:base?'cross-origin':'proxy',status:res.status,success:res.ok&&json.success===true});}
+    try{const res=await fetch(base+'/api/v1'+path,{headers,credentials:'omit'});const json=await res.json();out.push({path,mode:base?'cross-origin':'proxy',status:res.status,success:res.ok&&json.success===true,...(!res.ok?{message:json.message}:{})});}
     catch(e){out.push({path,mode:base?'cross-origin':'proxy',success:false,error:String(e)});}
    }
   }
@@ -29,6 +29,7 @@ try{
  },{paths,headers,direct});
  for(const result of results)console.log(result.success?'PASS':'FAIL',JSON.stringify(result));
  const bad=results.filter(x=>!x.success);assert.deepEqual(bad,[],'API read matrix failed');
+ const settingsUpdate=await page.evaluate(async({headers})=>{const r=await fetch('/api/v1/settings',{method:'PATCH',headers,credentials:'omit',body:JSON.stringify({currency:'INR',timezone:'Asia/Kolkata',enableSmsReminders:false})});return {status:r.status,body:await r.json()};},{headers});assert.equal(settingsUpdate.status,200,JSON.stringify(settingsUpdate.body));assert.equal(settingsUpdate.body.data.notifications.enableSms,false);
  // This is a real browser on Vite, not the backend's built SPA.
  await page.goto(ui+'/clinic/settings');await page.getByRole('button',{name:'Invoice footer',exact:true}).click();
  await page.getByLabel('Footer note',{exact:true}).fill('Isolated footer test');
