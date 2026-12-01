@@ -54,7 +54,7 @@ businessRoutes.get('/revenue/:id/receipt',asyncHandler(async(req,res)=>{
 }));
 businessRoutes.get('/audit',asyncHandler(async(_req,res)=>{
  const [general,credentials,renewals,clinicEvents]=await Promise.all([Audit.find().sort({createdAt:-1}).limit(100).lean(),CredentialEvent.find().sort({createdAt:-1}).limit(100).lean(),Renewal.find().select('actor tenantId createdAt').sort({createdAt:-1}).limit(100).lean(),mongoose.connection.collection('platformevents').find({},{projection:{actor:1,clinicId:1,action:1,createdAt:1}}).sort({createdAt:-1}).limit(100).toArray()]);
- sendSuccess(res,[...general,...credentials,...renewals.map(x=>({...x,action:'subscription_renewed'})),...clinicEvents.map(x=>({...x,tenantId:x.clinicId}))].sort((a,b)=>new Date(b.createdAt??0).getTime()-new Date(a.createdAt??0).getTime()).slice(0,100));
+ sendSuccess(res,[...general,...credentials,...renewals.map(x=>({...x,action:'subscription_renewed'})),...clinicEvents.map(x=>({...x,tenantId:x.clinicId}))].sort((a,b)=>new Date(String(b.createdAt??0)).getTime()-new Date(String(a.createdAt??0)).getTime()).slice(0,100));
 }));
 businessRoutes.get('/support',asyncHandler(async(_req,res)=>{sendSuccess(res,await Ticket.find().sort({updatedAt:-1}).limit(100).lean());}));
 businessRoutes.patch('/support/:id',asyncHandler(async(req,res)=>{const p=parse(replySchema,req.body),t=await Ticket.findByIdAndUpdate(id(req.params.id),{$set:p},{new:true,runValidators:true});if(!t)throw new NotFoundError('Ticket');await audit(res.locals.platformActor,'support_updated',t.tenantId,String(t._id));sendSuccess(res,t);}));
