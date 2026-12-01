@@ -221,6 +221,7 @@ export class UsersService {
     assertRoleAssignAllowed(input.role, actorCtx.role);
 
     const normalizedEmail = input.email.trim().toLowerCase();
+    if(process.env.PLATFORM_ENABLED==='true'&&normalizedEmail===process.env.PLATFORM_ADMIN_EMAIL?.trim().toLowerCase())throw new ConflictError('This email is reserved for platform administration');
     const existing = await UserModel.findOne({
       email: normalizedEmail,
       archivedAt: null
