@@ -88,6 +88,17 @@ try{
  await page.getByRole('navigation',{name:'Super Admin navigation'}).getByRole('button',{name:'Dashboard',exact:true}).click();await page.getByRole('heading',{name:'Dashboard',exact:true}).waitFor();await page.getByText('Monthly collections',{exact:true}).waitFor();
  for(const tab of ['Payments & receipts','Support tickets','Announcements','Audit logs','System health']){await page.getByRole('navigation',{name:'Super Admin navigation'}).getByRole('button',{name:tab,exact:true}).click();await page.getByRole('heading',{name:tab,exact:true}).waitFor();}
  console.log('PASS: platform dashboard, profile, receipts, support/announcement isolation, audit and health navigation');
+ const limited=await check('/platform/plans',{token:p,method:'POST',body:{name:'Limited test plan',durationDays:30,pricePaise:0,active:true,staffLimit:1,branchLimit:1,disabledModules:['reports']},expected:201});
+ await check('/platform/clinics/'+b.clinicId+'/renew',{token:p,method:'POST',body:{planId:limited._id,requestId:crypto.randomUUID(),paymentMethod:'complimentary',reference:''}});
+ const changedToken=changed.tokens.accessToken;
+ await check('/reports',{token:changedToken,expected:403});
+ await check('/patients',{token:changedToken});
+ await check('/users',{token:changedToken,method:'POST',body:{name:'Extra Staff',email:'extra@example.test',mobile:'9000000001',role:'receptionist',password:'ExtraStaff!2026'},expected:403});
+ const branchInput={code:'BR02',name:'Branch two',phone:'9000000001',address:'Test branch address',city:'Lucknow',state:'Uttar Pradesh',postalCode:'226001',isPrimary:false};
+ await check('/branches',{token:changedToken,method:'POST',body:branchInput,expected:403});
+ const branchCreated=await check('/branches',{token:ta,method:'POST',body:branchInput,expected:201});assert.ok(branchCreated._id);assert.notEqual(branchCreated.branchId,aLogin.user.branchId);
+ console.log('PASS: plan module gates, staff/branch capacity and independent branch creation');
+
  await check('/platform/logout',{token:p,method:'POST'});await check('/platform/clinics',{token:p,expected:401});
  console.log('PASS: platform logout and revocation');
 }finally{await browser.close();}
