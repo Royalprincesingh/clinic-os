@@ -20,6 +20,7 @@ export interface CreateBranchDto {
   address: string;
   city: string;
   state: string;
+  postalCode?: string;
   isPrimary?: boolean;
 }
 
