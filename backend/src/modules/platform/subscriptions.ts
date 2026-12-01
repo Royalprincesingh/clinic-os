@@ -7,7 +7,7 @@ import {UserModel} from '../users/model.js';
 import {Session,RefreshToken,PasswordResetToken} from '../auth/model.js';
 import {config} from '../../config/index.js';
 import {asyncHandler} from '../../utils/asyncHandler.js';
-import {BadRequestError,ConflictError,NotFoundError,UnauthorizedError} from '../../shared/errors.js';
+import {BadRequestError,ConflictError,NotFoundError,UnauthorizedError,ForbiddenError} from '../../shared/errors.js';
 import {sendCreated,sendSuccess} from '../../shared/response.js';
 import {sensitiveRateLimiter} from '../../middleware/rateLimiter.js';
 
@@ -65,7 +65,7 @@ subscriptionRoutes.post('/clinics/:id/renew',asyncHandler(async(req,res)=>{
 subscriptionRoutes.post('/clinics/:id/owners/:ownerId/reset-password',sensitiveRateLimiter,asyncHandler(async(req,res)=>{
  const c=await getClinic(req.params.id),ownerId=checkedId(req.params.ownerId),input=parse(passwordSchema,req.body);
  const configuredHash=process.env.PLATFORM_ADMIN_PASSWORD_HASH;
- if(!configuredHash||!await bcrypt.compare(input.adminPassword,configuredHash))throw new UnauthorizedError('Super Admin password confirmation failed');
+ if(!configuredHash||!await bcrypt.compare(input.adminPassword,configuredHash))throw new ForbiddenError('Super Admin password confirmation failed');
  const passwordHash=await bcrypt.hash(input.newPassword,config.auth.bcryptSaltRounds);
  const session=await mongoose.startSession();
  try{await session.withTransaction(async()=>{
