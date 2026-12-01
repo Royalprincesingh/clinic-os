@@ -2,7 +2,8 @@ import axios, { type AxiosError, type AxiosRequestConfig, type InternalAxiosRequ
 import type { ApiError, ApiResponse, PaginationMeta } from '@clinic-os/shared-types';
 import { useAuthStore } from '@/stores/authStore';
 
-export const API_BASE_URL = import.meta.env.VITE_API_URL ?? '/api/v1';
+import {API_BASE_URL} from './apiBase';
+export {API_BASE_URL};
 
 export class ApiClientError extends Error {
   public readonly statusCode: number;
@@ -90,12 +91,12 @@ api.interceptors.response.use(
     if (typeof Blob !== 'undefined' && payload instanceof Blob) {
       try { payload=JSON.parse(await payload.text()) as ApiError; } catch { payload=undefined; }
     }
-    const message = payload?.message ?? error.message ?? 'Something went wrong. Please try again.';
+    const message = !error.response ? (error.code==='ECONNABORTED'?'The API timed out. Please retry.':'Cannot reach Clinic OS API. Check the backend connection and try again.') : payload?.message ?? error.message ?? 'Something went wrong. Please try again.';
     return Promise.reject(
       new ApiClientError(
         message,
-        status ?? 500,
-        payload?.code ?? 'REQUEST_FAILED',
+        status ?? 0,
+        payload?.code ?? (!error.response?'NETWORK_ERROR':'REQUEST_FAILED'),
         payload?.issues
       )
     );
@@ -106,7 +107,7 @@ export function extractErrorMessage(error: unknown, fallback = 'Unable to comple
   if (error instanceof ApiClientError) return error.message;
   if (axios.isAxiosError(error)) {
     const data = error.response?.data as Partial<ApiError> | undefined;
-    return data?.message ?? error.message ?? fallback;
+    return data?.message ?? (!error.response?'Cannot reach Clinic OS API. Check the backend connection and try again.':error.message) ?? fallback;
   }
   if (error instanceof Error) return error.message;
   return fallback;
