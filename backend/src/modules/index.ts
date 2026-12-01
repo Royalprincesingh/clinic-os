@@ -1,4 +1,5 @@
 import {clinicSupportRoutes} from './platform/business.js';
+import {requireModule} from './platform/entitlements.js';
 import {platformRoutes} from './platform/routes.js';
 import {whatsappRoutes} from './whatsapp/routes.js';
 import {notificationsRoutes} from './notifications/routes.js';
@@ -34,9 +35,9 @@ apiRouter.use('/billing', billingRoutes);
 apiRouter.use('/payments', paymentsRoutes);
 apiRouter.use('/pharmacy', pharmacyRoutes);
 apiRouter.use('/doctors', doctorsRoutes);
-apiRouter.use('/expenses', expensesRoutes);
-apiRouter.use('/reports', reportsRoutes);
-apiRouter.use('/accounts',operationalAccountsRoutes);
+apiRouter.use('/expenses',requireModule('expenses'), expensesRoutes);
+apiRouter.use('/reports',requireModule('reports'), reportsRoutes);
+apiRouter.use('/accounts',requireModule('accounts'),operationalAccountsRoutes);
 apiRouter.use('/settings', settingsRoutes);
 apiRouter.use('/audit-logs', auditLogsRoutes);
 apiRouter.use('/dashboard', dashboardRoutes);
