@@ -579,6 +579,7 @@ export class AuthService {
     actor: { userId: string; role: UserRole; name?: string },
     meta?: RequestMeta
   ) {
+    if(process.env.PLATFORM_ENABLED==='true'&&input.email.trim().toLowerCase()===process.env.PLATFORM_ADMIN_EMAIL?.trim().toLowerCase())throw new ConflictError('This email is reserved for platform administration');
     const existing = await UserModel.findOne({ email: input.email, archivedAt: null }).lean();
     if (existing) {
       throw new ConflictError('An account with this email already exists');
