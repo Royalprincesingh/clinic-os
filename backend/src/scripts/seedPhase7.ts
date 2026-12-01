@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../config/loadEnv.js';
 import mongoose, { Types } from 'mongoose';
 import dayjs from 'dayjs';
 import { connectDatabase, disconnectDatabase } from '../shared/database.js';

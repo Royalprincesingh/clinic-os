@@ -1,3 +1,4 @@
+import './config/loadEnv.js';
 import http from 'node:http';
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';

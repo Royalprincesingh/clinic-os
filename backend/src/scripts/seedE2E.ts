@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../config/loadEnv.js';
 import bcrypt from 'bcryptjs';
 import dayjs from 'dayjs';
 import { connectDatabase, disconnectDatabase } from '../shared/database.js';

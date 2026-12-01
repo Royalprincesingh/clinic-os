@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import './loadEnv.js';
 import type { CorsOptions } from 'cors';
 import swaggerJsdoc from 'swagger-jsdoc';
 import { z } from 'zod';

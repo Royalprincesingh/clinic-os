@@ -1,0 +1,266 @@
+[
+  {
+    "name": "Login / password visibility / submit",
+    "status": "PASS"
+  },
+  {
+    "name": "Route dashboard",
+    "status": "PASS"
+  },
+  {
+    "name": "Route patients",
+    "status": "PASS"
+  },
+  {
+    "name": "Route doctors",
+    "status": "PASS"
+  },
+  {
+    "name": "Route services",
+    "status": "PASS"
+  },
+  {
+    "name": "Route users",
+    "status": "PASS"
+  },
+  {
+    "name": "Route billing",
+    "status": "PASS"
+  },
+  {
+    "name": "Route billing/invoice/new",
+    "status": "PASS"
+  },
+  {
+    "name": "Route billing/payments",
+    "status": "PASS"
+  },
+  {
+    "name": "Route billing/pending-dues",
+    "status": "PASS"
+  },
+  {
+    "name": "Route billing/refunds",
+    "status": "PASS"
+  },
+  {
+    "name": "Route billing/advances",
+    "status": "PASS"
+  },
+  {
+    "name": "Route billing/credit-notes",
+    "status": "PASS"
+  },
+  {
+    "name": "Route billing/day-closing",
+    "status": "PASS"
+  },
+  {
+    "name": "Route pharmacy/medicines",
+    "status": "PASS"
+  },
+  {
+    "name": "Route expenses",
+    "status": "PASS"
+  },
+  {
+    "name": "Route reports",
+    "status": "PASS"
+  },
+  {
+    "name": "Route settings",
+    "status": "PASS"
+  },
+  {
+    "name": "Doctors / Add / Cancel",
+    "status": "PASS"
+  },
+  {
+    "name": "Doctors / Save",
+    "status": "PASS"
+  },
+  {
+    "name": "Doctors / Edit / Update / persisted fee",
+    "status": "PASS"
+  },
+  {
+    "name": "Doctors / deactivate",
+    "status": "PASS"
+  },
+  {
+    "name": "Doctors / reactivate",
+    "status": "PASS"
+  },
+  {
+    "name": "Services / Add / Cancel",
+    "status": "PASS"
+  },
+  {
+    "name": "Services / Save",
+    "status": "PASS"
+  },
+  {
+    "name": "Services / Edit / Update",
+    "status": "PASS"
+  },
+  {
+    "name": "Services / deactivate",
+    "status": "PASS"
+  },
+  {
+    "name": "Services / activate",
+    "status": "PASS"
+  },
+  {
+    "name": "Medicines / Add / Cancel",
+    "status": "PASS"
+  },
+  {
+    "name": "Medicines / Save",
+    "status": "PASS"
+  },
+  {
+    "name": "Medicines / Edit / Update",
+    "status": "PASS"
+  },
+  {
+    "name": "Patients / Register and persisted UHID",
+    "status": "PASS"
+  },
+  {
+    "name": "Patients / Edit / Save",
+    "status": "PASS"
+  },
+  {
+    "name": "Create Bill / services + medicines / plus minus remove / pay later / save",
+    "status": "PASS"
+  },
+  {
+    "name": "All Bills / download A5 PDF",
+    "status": "PASS"
+  },
+  {
+    "name": "Invoice / Collect payment / confirmed cash",
+    "status": "PASS"
+  },
+  {
+    "name": "Payments / receipt download",
+    "status": "PASS"
+  },
+  {
+    "name": "Reports / Apply / CSV",
+    "status": "PASS"
+  },
+  {
+    "name": "Reports / Excel export",
+    "status": "PASS"
+  },
+  {
+    "name": "Reports / PDF export",
+    "status": "PASS"
+  },
+  {
+    "name": "Users / Add / Cancel",
+    "status": "PASS"
+  },
+  {
+    "name": "Users / Create account",
+    "status": "PASS"
+  },
+  {
+    "name": "Users / Edit / Update",
+    "status": "PASS"
+  },
+  {
+    "name": "Users / deactivate",
+    "status": "PASS"
+  },
+  {
+    "name": "Users / activate",
+    "status": "PASS"
+  },
+  {
+    "name": "Settings / Save profile",
+    "status": "PASS"
+  },
+  {
+    "name": "Settings / invoice numbering / save",
+    "status": "PASS"
+  },
+  {
+    "name": "Settings / Add expense category",
+    "status": "PASS"
+  },
+  {
+    "name": "Settings / Edit expense category",
+    "status": "PASS"
+  },
+  {
+    "name": "Expenses / record expense",
+    "status": "PASS"
+  },
+  {
+    "name": "Expenses / Edit and save",
+    "status": "PASS"
+  },
+  {
+    "name": "Expenses / Approve",
+    "status": "PASS"
+  },
+  {
+    "name": "Expenses / Record actual payment",
+    "status": "PASS"
+  },
+  {
+    "name": "Recurring expenses / Add reminder",
+    "status": "PASS"
+  },
+  {
+    "name": "Recurring expenses / Pause",
+    "status": "PASS"
+  },
+  {
+    "name": "Recurring expenses / Resume",
+    "status": "PASS"
+  },
+  {
+    "name": "Advances / Record received advance",
+    "status": "PASS"
+  },
+  {
+    "name": "Advances / Download receipt",
+    "status": "PASS"
+  },
+  {
+    "name": "Cash closing / Open counter",
+    "status": "PASS"
+  },
+  {
+    "name": "Cash closing / Close drawer",
+    "status": "PASS"
+  },
+  {
+    "name": "Cash closing / Reconcile",
+    "status": "PASS"
+  },
+  {
+    "name": "Refunds / Request refund",
+    "status": "PASS"
+  },
+  {
+    "name": "Refunds / Approve",
+    "status": "PASS"
+  },
+  {
+    "name": "Refunds / Record refund paid",
+    "status": "PASS"
+  },
+  {
+    "name": "Browser runtime errors",
+    "status": "PASS"
+  },
+  {
+    "name": "Unexpected same-origin HTTP errors",
+    "status": "PASS"
+  }
+]
