@@ -23,8 +23,8 @@ historyModel.index({tenantId:1,requestId:1},{unique:true});
 const eventModel=new Schema({tenantId:{type:String,required:true},ownerId:{type:String,required:true},actor:{type:String,required:true},action:{type:String,required:true}},{timestamps:true});
 export const SubscriptionPlan=mongoose.model('PlatformSubscriptionPlan',planModel);
 export const ClinicSubscription=mongoose.model('PlatformClinicSubscription',subModel);
-const Renewal=mongoose.model('PlatformSubscriptionRenewal',historyModel);
-const CredentialEvent=mongoose.model('PlatformCredentialEvent',eventModel);
+export const Renewal=mongoose.model('PlatformSubscriptionRenewal',historyModel);
+export const CredentialEvent=mongoose.model('PlatformCredentialEvent',eventModel);
 
 export async function assertSubscriptionAccess(tenantId:string){
  if(process.env.PLATFORM_ENABLED!=='true')return;
