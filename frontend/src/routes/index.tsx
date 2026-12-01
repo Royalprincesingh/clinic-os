@@ -7,6 +7,7 @@ import { ProtectedRoute } from './ProtectedRoute';
 import { ClinicLayout } from '@/layouts';
 
 // Public / Auth
+const PlatformPage = React.lazy(() => import('@/pages/platform/PlatformPage'));
 const LoginPage = React.lazy(() => import('@/auth/LoginPage'));
 const ForgotPasswordPage = React.lazy(() => import('@/auth/ForgotPasswordPage'));
 const ResetPasswordPage = React.lazy(() => import('@/auth/ResetPasswordPage'));
@@ -48,6 +49,7 @@ export function AppRoutes() {
     <React.Suspense fallback={<LoadingPage />}>
       <Routes>
         {/* PUBLIC AUTH ROUTES (Single Unified Login) */}
+        <Route path="/super-admin/*" element={<PlatformPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />

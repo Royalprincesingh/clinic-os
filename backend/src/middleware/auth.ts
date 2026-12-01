@@ -1,3 +1,4 @@
+import {Clinic,Branch} from '../modules/branches/model.js';
 import {UserModel} from '../modules/users/model.js';
 import {effectivePermissions} from '../modules/users/permissionPolicy.js';
 import type { NextFunction, Request, Response } from 'express';
@@ -108,6 +109,18 @@ async function verifyAndAttachUser(req: Request, token: string): Promise<void> {
   if(!clinicId)throw new UnauthorizedError('Missing clinic identity');
   const live=await UserModel.findOne({_id:userId,tenantId:clinicId,archivedAt:null,isActive:true}).select('role name email').lean();
   if(!live||live.role!==decoded.role)throw new UnauthorizedError('Account or role changed. Sign in again.');
+  if(process.env.PLATFORM_ENABLED==='true'){
+    const clinic=await Clinic.findOne({tenantId:clinicId,archivedAt:null,isActive:true,status:{$in:['active','trial','onboarding']}}).select('_id').lean();
+    if(!clinic)throw new UnauthorizedError('Clinic workspace is inactive or unavailable');
+    const requestedClinic=req.header('x-clinic-id'),requestedTenant=req.header('x-tenant-id');
+    if((requestedClinic&&requestedClinic!==clinicId)||(requestedTenant&&requestedTenant!==clinicId))throw new UnauthorizedError('Cross-clinic access denied');
+    const requestedBranch=req.header('x-branch-id');
+    if(requestedBranch&&requestedBranch!==primaryBranchId){
+      const clauses:Record<string,unknown>[]=[{branchId:requestedBranch}];if(/^[a-f0-9]{24}$/i.test(requestedBranch))clauses.push({_id:requestedBranch});
+      const branch=await Branch.exists({tenantId:clinicId,clinicId:clinic._id,archivedAt:null,isActive:true,status:'active',$or:clauses});
+      if(!branch|| (live.role!=='clinic_owner'&&!branchIds.includes(requestedBranch)))throw new UnauthorizedError('Cross-branch access denied');
+    }
+  }
   const permissions=await effectivePermissions(clinicId,live.role);
 
   const authenticatedUser: AuthenticatedUser = {
