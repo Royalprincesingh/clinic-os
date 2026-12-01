@@ -1,4 +1,5 @@
 import axios from 'axios';
+import {setPlatformToken,clearPlatformToken} from '@/lib/platformSession';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { AuthUser, UserRole } from '@clinic-os/shared-types';
@@ -214,3 +215,11 @@ export const useAuthStore = create<AuthState>()(
     }
   )
 );
+
+export async function unifiedLogin(credentials:LoginCredentials):Promise<{role:'super_admin'}|{role:'clinic';user:AuthUser}>{
+ const response=await rawAuthHttp.post<{success:boolean;data:{role?:string;platform?:{token:string};user?:AuthUser;tokens?:AuthTokens;csrfToken?:string}}>('/auth/login',{email:credentials.email,password:credentials.password});
+ const p=response.data.data;
+ if(p.role==='super_admin'&&p.platform?.token){useAuthStore.getState().clearSession();setPlatformToken(p.platform.token);return {role:'super_admin'};}
+ if(!p.user||!p.tokens?.accessToken)throw Error('Invalid login response');
+ clearPlatformToken();useAuthStore.getState().clearSession();useAuthStore.getState().setSession(p.user,p.tokens,p.csrfToken);useAuthStore.setState({rememberMe:credentials.rememberMe??true});return {role:'clinic',user:normalizeUserPermissions(p.user)};
+}

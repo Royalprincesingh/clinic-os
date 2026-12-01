@@ -17,6 +17,7 @@ import {
 } from '../../shared/errors.js';
 import { logger } from '../../shared/logger.js';
 import { buildPaginationMeta, type PaginationParams } from '../../shared/pagination.js';
+import {assertSubscriptionAccess} from '../platform/subscriptions.js';
 import { Branch, Clinic } from '../branches/model.js';
 // Import UserModel before ./model.js so users/model.ts registers the active User schema
 import { UserModel } from '../users/model.js';
@@ -337,6 +338,7 @@ export class AuthService {
     }
 
     if(process.env.PLATFORM_ENABLED==='true'&&!await Clinic.exists({tenantId:user.tenantId,archivedAt:null,isActive:true,status:{$in:['active','trial','onboarding']}}))throw new UnauthorizedError('Clinic workspace is inactive or unavailable');
+    await assertSubscriptionAccess(user.tenantId);
     await clearFailedLoginAttempts(userId);
 
     const branchIds =
@@ -577,6 +579,7 @@ export class AuthService {
     actor: { userId: string; role: UserRole; name?: string },
     meta?: RequestMeta
   ) {
+    if(process.env.PLATFORM_ENABLED==='true'&&input.email.trim().toLowerCase()===process.env.PLATFORM_ADMIN_EMAIL?.trim().toLowerCase())throw new ConflictError('This email is reserved for platform administration');
     const existing = await UserModel.findOne({ email: input.email, archivedAt: null }).lean();
     if (existing) {
       throw new ConflictError('An account with this email already exists');
@@ -715,6 +718,8 @@ export class AuthService {
     }
 
     const userId = String(user._id);
+    if(process.env.PLATFORM_ENABLED==='true'&&!await Clinic.exists({tenantId:user.tenantId,archivedAt:null,isActive:true,status:{$in:['active','trial','onboarding']}}))throw new UnauthorizedError('Clinic workspace is inactive or unavailable');
+    await assertSubscriptionAccess(user.tenantId);
     const sessionId = String(session._id);
     const branchIds =
       Array.isArray(user.branchIds) && user.branchIds.length > 0

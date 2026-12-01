@@ -1,9 +1,11 @@
 import * as React from 'react';
 import { motion } from 'framer-motion';
-import { Eye, EyeOff, HeartPulse, Lock, Mail, ShieldCheck, Shield, Building2, Stethoscope } from 'lucide-react';
+import { Eye, EyeOff, HeartPulse, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { extractErrorMessage } from '@/lib/api';
+import {unifiedLogin} from '@/stores/authStore';
+import {getPlatformToken} from '@/lib/platformSession';
 import { useAuth } from '@/hooks/useAuth';
 import { useClinicStore } from '@/stores/clinicStore';
 import { Alert } from '@/components/ui/alert';
@@ -21,7 +23,7 @@ interface LoginFormValues {
 export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user: currentUser, login, isAuthenticated } = useAuth();
+  const { user: currentUser, isAuthenticated } = useAuth();
   const setClinicInfo = useClinicStore((s) => s.setClinicInfo);
 
   const [showPassword, setShowPassword] = React.useState(false);
@@ -31,9 +33,10 @@ export default function LoginPage() {
     (location.state as { from?: { pathname?: string } } | null)?.from?.pathname ?? '/';
 
   React.useEffect(() => {
+    if(getPlatformToken()){navigate('/super-admin/dashboard',{replace:true});return;}
     if (isAuthenticated) {
       const dest =
-        !redirectTo || redirectTo === '/' || redirectTo === '/login'
+        !redirectTo || !redirectTo.startsWith('/clinic/')
           ? '/clinic/dashboard'
           : redirectTo;
       navigate(dest, { replace: true });
@@ -59,17 +62,19 @@ export default function LoginPage() {
   const onSubmit = async (values: LoginFormValues) => {
     setServerError(null);
     try {
-      const user = await login({
+      const result = await unifiedLogin({
         email: values.email.trim(),
         password: values.password,
         rememberMe: values.rememberMe
       });
+      if(result.role==='super_admin'){navigate('/super-admin/dashboard',{replace:true});return;}
+      const user=result.user;
       if (user.clinicId || user.tenantId) {
         setClinicInfo({ clinicId: user.clinicId ?? user.tenantId });
       }
       toast.success('Welcome back', `Signed in as ${user.name}`);
       const dest =
-        !redirectTo || redirectTo === '/' || redirectTo === '/login'
+        !redirectTo || !redirectTo.startsWith('/clinic/')
           ? '/clinic/dashboard'
           : redirectTo;
       navigate(dest, { replace: true });
@@ -98,7 +103,7 @@ export default function LoginPage() {
         <div className="relative z-10 max-w-md space-y-6">
           <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-ice-100">
             <ShieldCheck className="h-3.5 w-3.5" />
-            HIPAA-grade Role-Based Access Control
+            Role-Based Access Control
           </div>
           <h1 className="font-heading text-3xl font-bold leading-tight">
             Calm, synchronized clinic operations from reception desk to pharmacy.
@@ -158,48 +163,6 @@ export default function LoginPage() {
               </p>
             </div>
 
-            {/* Quick Demo Access Bar */}
-            <div className="mt-4 rounded-xl border border-ice-200 bg-ice-50/60 p-2.5">
-              <div className="flex items-center justify-between pb-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-oxford-500">
-                  Quick-Fill Demo Credentials
-                </span>
-                <span className="text-[10px] text-ink-muted">Click to populate</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setValue('email', 'admin@clinicos.local', { shouldValidate: true });
-                    setValue('password', 'ClinicOsAdmin!2024', { shouldValidate: true });
-                    setServerError(null);
-                  }}
-                  className="flex items-center gap-2 rounded-lg border border-border bg-white px-2.5 py-1.5 text-left text-xs transition-colors hover:border-primary/50 hover:bg-ice-50"
-                >
-                  <Shield className="h-3.5 w-3.5 text-primary shrink-0" />
-                  <div className="truncate">
-                    <p className="font-semibold text-oxford-900 leading-tight">Super Admin</p>
-                    <p className="text-[10px] text-ink-muted truncate">admin@clinicos.local</p>
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setValue('email', 'admin@clinic.local', { shouldValidate: true });
-                    setValue('password', 'Admin@1234', { shouldValidate: true });
-                    setServerError(null);
-                  }}
-                  className="flex items-center gap-2 rounded-lg border border-border bg-white px-2.5 py-1.5 text-left text-xs transition-colors hover:border-primary/50 hover:bg-ice-50"
-                >
-                  <Building2 className="h-3.5 w-3.5 text-secondary shrink-0" />
-                  <div className="truncate">
-                    <p className="font-semibold text-oxford-900 leading-tight">Clinic Admin</p>
-                    <p className="text-[10px] text-ink-muted truncate">admin@clinic.local</p>
-                  </div>
-                </button>
-              </div>
-            </div>
-
             {serverError ? (
               <Alert variant="danger" className="mt-5">
                 {serverError}
@@ -211,7 +174,7 @@ export default function LoginPage() {
                 label="Email Address"
                 type="email"
                 autoComplete="email"
-                placeholder="admin@clinicos.local or staff@clinic.in"
+                placeholder="Enter your email address"
                 required
                 leftIcon={<Mail className="h-4 w-4" />}
                 error={errors.email?.message}

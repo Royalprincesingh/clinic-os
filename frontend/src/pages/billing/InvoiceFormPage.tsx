@@ -31,6 +31,8 @@ export default function InvoiceFormPage(){
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState<InvoiceRecord|null>(null),[uncertain,setUncertain]=useState(false);
  const gate=useRef(false),printGate=useRef(false);
  const [printing,setPrinting]=useState(false);
+ const [printPdf,setPrintPdf]=useState<{url:string;number:string}|null>(null);
+ useEffect(()=>()=>{if(printPdf)URL.revokeObjectURL(printPdf.url);},[printPdf]);
  const term=useDebounced(search.trim()),catalogueTerm=useDebounced(itemSearch.trim());
  const locked=busy||!!saved||uncertain;
  const patients=useQuery({queryKey:['bill-patients',term],queryFn:()=>patientApi.list({search:term,limit:15,status:'active'}),enabled:patientOpen&&!locked});
@@ -64,16 +66,14 @@ export default function InvoiceFormPage(){
  function quantity(index:number,value:number){setItems(prev=>prev.map((i,n)=>n===index?{...i,quantity:Math.min(10000,Math.max(1,Math.floor(value)||1))}:i));}
 
  async function download(invoice:InvoiceRecord){const blob=await billingApi.downloadInvoicePdf(invoice._id);const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=invoice.invoiceNumber+'.pdf';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),60000);}
- function openPrintWindow(){const win=window.open('','_blank');if(win){win.opener=null;win.document.title='Preparing bill';win.document.body.textContent='Preparing bill for printing…';}return win;}
- async function showPrint(invoice:InvoiceRecord,win:Window|null){
-  if(printGate.current){win?.close();return;}printGate.current=true;setPrinting(true);
-  try{const blob=await billingApi.downloadInvoicePdf(invoice._id);const url=URL.createObjectURL(blob);if(win&&!win.closed){win.location.replace(url);window.setTimeout(()=>URL.revokeObjectURL(url),600000);}else{const a=document.createElement('a');a.href=url;a.download=invoice.invoiceNumber+'.pdf';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),60000);setError('Bill saved. Print window was blocked or closed; the PDF was downloaded instead. Open it to print, or use Print again.');}}
-  catch(e){win?.close();setError('Bill already saved. Printing failed: '+(e instanceof Error?e.message:String(e))+'. Use Print again; do not create another bill.');}
+ async function showPrint(invoice:InvoiceRecord){
+  if(printGate.current)return;printGate.current=true;setPrinting(true);
+  try{const blob=await billingApi.downloadInvoicePdf(invoice._id);if(blob.type!=='application/pdf')throw Error('Invalid PDF response');setPrintPdf({url:URL.createObjectURL(blob),number:invoice.invoiceNumber});}
+  catch(e){setError('Bill already saved. Printing failed: '+(e instanceof Error?e.message:String(e))+'. Use Print again; do not create another bill.');}
   finally{printGate.current=false;setPrinting(false);}
  }
  async function saveAndPrint(){
   if(gate.current||locked||!canSave)return;gate.current=true;setBusy(true);setError('');
-  const printWindow=openPrintWindow();
   let attempted=false;
   try{
    const amount=method==='unpaid'?0:Number(paid||0),second=method==='split'?Number(secondPaid||0):0;
@@ -93,8 +93,8 @@ export default function InvoiceFormPage(){
     else await billingApi.recordPayment({invoiceId:finalized._id,patientId:payload.patientId,amount,method,transactionReference:reference.trim()||undefined,cashSessionId:method==='cash'?cashSessionId||undefined:undefined});
     finalized=await billingApi.getInvoice(finalized._id);setSaved(finalized);
    }
-   await showPrint(finalized,printWindow);
-  }catch(e){printWindow?.close();setError((e instanceof Error?e.message:String(e))+(attempted?' — check All Bills and Payments before retrying.':''));if(attempted)setUncertain(true);}
+   await showPrint(finalized);
+  }catch(e){setError((e instanceof Error?e.message:String(e))+(attempted?' — check All Bills and Payments before retrying.':''));if(attempted)setUncertain(true);}
   finally{gate.current=false;setBusy(false);void qc.invalidateQueries();}
  }
  function reset(){setSaved(null);setUncertain(false);setItems([]);setPatient(null);setDoctorId('');setSearch('');setItemSearch('');setDiscount('0');setMethod('unpaid');setPaid('0');setSecondPaid('0');setReference('');setCashSessionId('');setError('');}
@@ -125,7 +125,7 @@ export default function InvoiceFormPage(){
      {paymentConfig.isError&&<ErrorLine error={paymentConfig.error}/>} {(method==='upi'||method==='split')&&paymentConfig.data?.upiId&&<div className="rounded-lg bg-[#F5F7FC] p-3 text-sm"><p>UPI: {paymentConfig.data.upiId}</p>{paymentConfig.data.upiQrImage&&<img src={paymentConfig.data.upiQrImage} alt="Configured merchant UPI QR" className="mx-auto my-2 h-40 w-40 object-contain"/>}{total!==undefined&&<a className="underline text-[#233876]" href={'upi://pay?'+new URLSearchParams({pa:paymentConfig.data.upiId,pn:paymentConfig.data.upiPayee||'Clinic',am:(method==='split'?Number(secondPaid||0):Number(paid||0)).toFixed(2),cu:'INR'})}>Open UPI app</a>}<p className="text-xs text-slate-500">Verify actual payment before recording.</p></div>}{method!=='unpaid'&&<><label className={label}>{method==='split'?'Cash received (₹)':'Received amount (₹)'}<input className={field} type="number" min="0" step=".01" disabled={locked} value={paid} onChange={e=>setPaid(e.target.value)}/></label>{method!=='split'&&total!==undefined&&<button className="text-xs font-semibold text-[#233876] underline" disabled={locked} onClick={()=>setPaid(String(total/100))}>Set full payment</button>}{method==='split'&&<label className={label}>UPI received (₹)<input className={field} type="number" min="0" step=".01" disabled={locked} value={secondPaid} onChange={e=>setSecondPaid(e.target.value)}/></label>}{(method==='cash'||method==='split')&&<label className={label}>Cash drawer<select className={field} value={cashSessionId} disabled={locked} onChange={e=>setCashSessionId(e.target.value)}><option value="">No drawer · reconcile manually</option>{(sessions.data??[]).filter(s=>s.status==='open').map(s=><option key={s._id} value={s._id}>{s.counterName} · {s.sessionNumber}</option>)}</select><ErrorLine error={sessions.error}/></label>}{method!=='cash'&&<label className={label}>Confirmed payment reference<input className={field} value={reference} disabled={locked} onChange={e=>setReference(e.target.value)}/></label>}</>}
      <div className="flex justify-between border-t pt-3 text-sm"><span className="font-medium text-slate-600">Balance due</span><strong className="text-amber-700">{saved?money(saved.outstandingAmountPaise):due===undefined?'—':money(due)}</strong></div>
      {!saved&&!uncertain&&<div className="grid gap-2"><button className={primary+' w-full'} disabled={!canSave} onClick={()=>void saveAndPrint()}><Printer size={18}/>{busy?'Saving & preparing print…':'Print Bill'}</button><p className="text-center text-xs text-slate-500">Print Bill saves the invoice and any confirmed payment, then opens the A5 print preview.</p></div>}
-     {saved&&<div className="space-y-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm"><p className="font-semibold text-green-800">{saved.invoiceNumber}</p><p>Status: {saved.status.replaceAll('_',' ')}</p>{saved.isLocked&&<><button className={primary+' w-full'} disabled={busy||printing} onClick={()=>{setError('');void showPrint(saved,openPrintWindow());}}><Printer size={16}/> {printing?'Preparing print…':'Print again'}</button><button className={secondary+' w-full'} disabled={busy||printing} onClick={()=>void download(saved).catch(e=>setError(String(e)))}><Download size={16}/> Download PDF</button></>}<Link className={secondary+' w-full'} to="/clinic/billing">View all bills</Link>{!uncertain&&saved.isLocked&&<button className={secondary+' w-full'} disabled={busy||printing} onClick={reset}>New bill</button>}</div>}
+     {saved&&<div className="space-y-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm"><p className="font-semibold text-green-800">{saved.invoiceNumber}</p><p>Status: {saved.status.replaceAll('_',' ')}</p>{saved.isLocked&&<><button className={primary+' w-full'} disabled={busy||printing} onClick={()=>{setError('');void showPrint(saved);}}><Printer size={16}/> {printing?'Preparing print…':'Print again'}</button><button className={secondary+' w-full'} disabled={busy||printing} onClick={()=>void download(saved).catch(e=>setError(String(e)))}><Download size={16}/> Download PDF</button></>}<Link className={secondary+' w-full'} to="/clinic/billing">View all bills</Link>{!uncertain&&saved.isLocked&&<button className={secondary+' w-full'} disabled={busy||printing} onClick={reset}>New bill</button>}</div>}
      {uncertain&&<Link className={secondary+' w-full'} to="/clinic/billing">Review saved bills before retrying</Link>}
     </div></div>
    </aside>

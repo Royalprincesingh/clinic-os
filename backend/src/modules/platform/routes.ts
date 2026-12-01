@@ -1,4 +1,5 @@
 import {Router} from 'express';
+import {subscriptionRoutes,ClinicSubscription} from './subscriptions.js';
 import crypto from 'node:crypto';
 import mongoose,{Schema,Types} from 'mongoose';
 import bcrypt from 'bcryptjs';
@@ -29,14 +30,16 @@ const clinicSchema=z.object({name:z.string().trim().min(2).max(120),ownerName:z.
 const statusSchema=z.object({status:z.enum(['active','suspended']),reason:z.string().trim().max(400).optional()}).strict().refine(v=>v.status!=='suspended'||(v.reason?.length??0)>=3,'Suspension reason required');
 const parse=<T>(schema:z.ZodType<T>,body:unknown):T=>{const p=schema.safeParse(body);if(!p.success)throw new BadRequestError(p.error.issues.map(i=>i.path.join('.')+': '+i.message).join('; '));return p.data;};
 router.use((_req,res,next)=>{res.set('Cache-Control','no-store');try{settings();next();}catch(e){next(e);}});
-router.post('/login',authRateLimiter,asyncHandler(async(req,res)=>{
- const cfg=settings(),input=parse(loginSchema,req.body);
+export function isPlatformLogin(email:string){return process.env.PLATFORM_ENABLED==='true'&&email.trim().toLowerCase()===process.env.PLATFORM_ADMIN_EMAIL?.trim().toLowerCase();}
+export async function loginPlatform(email:string,password:string){
+ const cfg=settings(),input=parse(loginSchema,{email,password});
  const valid=await bcrypt.compare(input.password,cfg.passwordHash);
  if(!valid||input.email!==cfg.email)throw new UnauthorizedError('Invalid platform credentials');
  const token=crypto.randomBytes(32).toString('hex');
  await PlatformSession.create({tokenHash:hash(token),version:cfg.version,expiresAt:new Date(Date.now()+60*60*1000)});
- sendSuccess(res,{token,email:cfg.email,expiresIn:3600});
-}));
+ return {token,email:cfg.email,expiresIn:3600,role:'super_admin' as const};
+}
+router.post('/login',authRateLimiter,asyncHandler(async(req,res)=>{const input=parse(loginSchema,req.body);sendSuccess(res,await loginPlatform(input.email,input.password));}));
 router.use(asyncHandler(async(req,res,next)=>{
  const cfg=settings(),token=req.header('authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
  if(!token)throw new UnauthorizedError('Platform login required');
@@ -45,15 +48,19 @@ router.use(asyncHandler(async(req,res,next)=>{
  res.locals.platformActor=cfg.email;res.locals.platformSession=session._id;next();
 }));
 router.post('/logout',asyncHandler(async(_req,res)=>{await PlatformSession.deleteOne({_id:res.locals.platformSession});sendSuccess(res,{loggedOut:true});}));
+router.use(subscriptionRoutes);
 router.get('/clinics',asyncHandler(async(req,res)=>{
  const page=Math.max(1,Math.min(100000,Number(req.query.page)||1)),term=String(req.query.search??'').trim().slice(0,100);
  const pattern=term.replace(/[.*+?^${}()|[\]\\]/g,ch=>'\\'+ch);
  const filter=term?{$or:[{name:{$regex:pattern,$options:'i'}},{clinicCode:{$regex:pattern,$options:'i'}},{primaryEmail:{$regex:pattern,$options:'i'}}]}:{};
- const [items,total,active,suspended]=await Promise.all([Clinic.find(filter).select('name clinicCode primaryEmail primaryMobile city state status isActive createdAt').sort({createdAt:-1,_id:-1}).skip((Math.floor(page)-1)*20).limit(20).lean(),Clinic.countDocuments(filter),Clinic.countDocuments({isActive:true,status:{$nin:['suspended','cancelled','archived']}}),Clinic.countDocuments({status:'suspended'})]);
- sendSuccess(res,{items,total,active,suspended,page:Math.floor(page),totalPages:Math.max(1,Math.ceil(total/20))});
+ const [items,total,active,suspended]=await Promise.all([Clinic.find(filter).select('tenantId name clinicCode primaryEmail primaryMobile city state status isActive createdAt').sort({createdAt:-1,_id:-1}).skip((Math.floor(page)-1)*20).limit(20).lean(),Clinic.countDocuments(filter),Clinic.countDocuments({isActive:true,status:{$nin:['suspended','cancelled','archived']}}),Clinic.countDocuments({status:'suspended'})]);
+ const subscriptions=await ClinicSubscription.find({tenantId:{$in:items.map(c=>c.tenantId)}}).lean();
+ const rows=items.map(c=>{const sub=subscriptions.find(s=>s.tenantId===c.tenantId);return {...c,subscription:sub?{planName:sub.planName,expiresAt:sub.expiresAt,status:sub.expiresAt.getTime()<=Date.now()?'expired':'active'}:null};});
+ sendSuccess(res,{items:rows,total,active,suspended,page:Math.floor(page),totalPages:Math.max(1,Math.ceil(total/20))});
 }));
 router.post('/clinics',asyncHandler(async(req,res)=>{
  const input=parse(clinicSchema,req.body);
+ if(isPlatformLogin(input.email))throw new ConflictError('This email is reserved for platform administration');
  const clinicId=new Types.ObjectId(),branchId=new Types.ObjectId(),ownerId=new Types.ObjectId();
  const tenantId=String(clinicId),branchKey=String(branchId);
  const passwordHash=await bcrypt.hash(input.password,config.auth.bcryptSaltRounds);

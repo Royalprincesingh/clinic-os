@@ -1,3 +1,5 @@
+import {assertSubscriptionAccess} from '../modules/platform/subscriptions.js';
+import {Session} from '../modules/auth/model.js';
 import {Clinic,Branch} from '../modules/branches/model.js';
 import {UserModel} from '../modules/users/model.js';
 import {effectivePermissions} from '../modules/users/permissionPolicy.js';
@@ -112,6 +114,8 @@ async function verifyAndAttachUser(req: Request, token: string): Promise<void> {
   if(process.env.PLATFORM_ENABLED==='true'){
     const clinic=await Clinic.findOne({tenantId:clinicId,archivedAt:null,isActive:true,status:{$in:['active','trial','onboarding']}}).select('_id').lean();
     if(!clinic)throw new UnauthorizedError('Clinic workspace is inactive or unavailable');
+    await assertSubscriptionAccess(clinicId);
+    if(!decoded.sessionId||!await Session.exists({_id:decoded.sessionId,userId,status:'active',expiresAt:{$gt:new Date()}}))throw new UnauthorizedError('Session is no longer active');
     const requestedClinic=req.header('x-clinic-id'),requestedTenant=req.header('x-tenant-id');
     if((requestedClinic&&requestedClinic!==clinicId)||(requestedTenant&&requestedTenant!==clinicId))throw new UnauthorizedError('Cross-clinic access denied');
     const requestedBranch=req.header('x-branch-id');
