@@ -8,6 +8,7 @@ import { ProtectedRoute } from './ProtectedRoute';
 import { ClinicLayout } from '@/layouts';
 
 // Public / Auth
+const WorkspaceSupportPage = React.lazy(() => import('@/pages/platform/WorkspaceSupportPage'));
 const PlatformPage = React.lazy(() => import('@/pages/platform/PlatformPage'));
 const LoginPage = React.lazy(() => import('@/auth/LoginPage'));
 const ForgotPasswordPage = React.lazy(() => import('@/auth/ForgotPasswordPage'));
@@ -75,6 +76,7 @@ export function AppRoutes() {
             element={<ProtectedRoute requiredPermissions={[PERMISSIONS.DASHBOARD_VIEW]} />}
           >
             <Route path="dashboard" element={<DashboardPage />} />
+            <Route path="support" element={<WorkspaceSupportPage />} />
           </Route>
           <Route
             element={<ProtectedRoute requiredPermissions={[PERMISSIONS.PATIENTS_READ]} />}
