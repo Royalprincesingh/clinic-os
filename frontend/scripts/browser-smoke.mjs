@@ -49,7 +49,9 @@ try{
   await page.setViewportSize({width:1440,height:900});
   await page.goto(base+'/clinic/billing/payments');
   await waitText('PAY-TEST-001');
+  const secondPageResponse=page.waitForResponse(response=>{const url=new URL(response.url());return url.pathname.endsWith('/payments')&&url.searchParams.get('page')==='2';});
   await page.getByRole('button',{name:'Next',exact:true}).click();
+  await secondPageResponse;
   await waitText('PAY-TEST-021');
   await page.getByPlaceholder('Search receipt #, patient, transaction ref...').fill('TEST');
   await waitText('PAY-SEARCH');
