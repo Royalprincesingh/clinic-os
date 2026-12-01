@@ -159,6 +159,7 @@ export const SIDEBAR_NAV_GROUPS: NavGroupConfig[] = [
         icon: Receipt,
         permissions: [PERMISSIONS.EXPENSES_READ]
       },
+      {label:'Subscription & Support',to:'/clinic/support',icon:HelpCircle},
       {label:'Accounting',to:'/clinic/accounts',icon:Landmark,permissions:[PERMISSIONS.FINANCE_READ]},
       {
         label: 'Reports',
