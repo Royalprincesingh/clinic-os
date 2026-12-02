@@ -33,7 +33,6 @@ import {
 
 const ROLE_OPTIONS = [
   { value: 'all', label: 'All Roles' },
-  { value: 'clinic_owner', label: 'Admin / Clinic Owner' },
   { value: 'receptionist', label: 'Receptionist / Billing Staff' },
   { value: 'pharmacist', label: 'Pharmacist' },
   { value: 'accountant', label: 'Accountant' }
@@ -65,7 +64,9 @@ export default function UsersPage() {
       })
   });
 
-  const users = usersData?.data || [];
+  const users = (usersData?.data || []).filter(
+    (u) => u.role !== 'clinic_owner' && u.role !== 'super_admin'
+  );
 
   const saveMutation = useMutation({
     mutationFn: async () => {

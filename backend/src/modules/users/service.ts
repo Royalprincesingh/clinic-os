@@ -17,6 +17,7 @@ import { logger } from '../../shared/logger.js';
 import { buildPaginationMeta, type PaginationParams } from '../../shared/pagination.js';
 // Import UserModel before auth/model.js so users/model.ts owns the active 'User' schema
 import { UserModel } from './model.js';
+import { Clinic } from '../branches/model.js';
 import { RefreshToken, Session } from '../auth/model.js';
 import type { CreateUserDto, UpdateUserDto, UserDocument } from './types.js';
 
@@ -154,9 +155,25 @@ export class UsersService {
         ? { branchId: branchOrFilters }
         : branchOrFilters;
 
+    if (filters.role === 'clinic_owner' || (filters.role as string) === 'super_admin') {
+      return {
+        items: [],
+        meta: buildPaginationMeta(pagination.page, pagination.limit, 0)
+      };
+    }
+
+    const clinicDoc = mongoose.Types.ObjectId.isValid(clinicId)
+      ? await Clinic.findById(clinicId).select('tenantId').lean().catch(() => null)
+      : null;
+    const tenantMatch =
+      clinicDoc?.tenantId && clinicDoc.tenantId !== clinicId
+        ? { $in: [clinicId, clinicDoc.tenantId] }
+        : clinicId;
+
     const query: Record<string, unknown> = {
-      tenantId: clinicId,
-      archivedAt: null
+      tenantId: tenantMatch,
+      archivedAt: null,
+      role: filters.role ? filters.role : { $nin: ['clinic_owner', 'super_admin'] }
     };
 
     const andConditions: Record<string, unknown>[] = [];
@@ -165,10 +182,6 @@ export class UsersService {
       andConditions.push({
         $or: [{ branchId: filters.branchId }, { branchIds: filters.branchId }]
       });
-    }
-
-    if (filters.role) {
-      query.role = filters.role;
     }
 
     if (typeof filters.isActive === 'boolean') {

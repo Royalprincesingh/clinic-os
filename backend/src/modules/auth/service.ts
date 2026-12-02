@@ -145,7 +145,8 @@ function signAccessToken(payload: {
       branchId: payload.branchId,
       permissions: payload.permissions,
       sessionId: payload.sessionId,
-      tokenType: 'access'
+      tokenType: 'access',
+      jti: crypto.randomUUID()
     },
     config.auth.jwtAccessSecret,
     { expiresIn: config.auth.accessTokenTtl as SignOptions['expiresIn'] }
@@ -167,7 +168,8 @@ function signRefreshToken(payload: {
       branchIds: payload.branchIds,
       sessionId: payload.sessionId,
       familyId: payload.familyId,
-      tokenType: 'refresh'
+      tokenType: 'refresh',
+      jti: crypto.randomUUID()
     },
     config.auth.jwtRefreshSecret,
     { expiresIn: config.auth.refreshTokenTtl as SignOptions['expiresIn'] }
@@ -473,8 +475,10 @@ export class AuthService {
       throw new ConflictError('An account with this email already exists');
     }
 
-    const tenantId = `clinic_${crypto.randomUUID().slice(0, 8)}`;
-    const branchId = `branch_${crypto.randomUUID().slice(0, 8)}`;
+    const clinicObjectId = new Types.ObjectId();
+    const branchObjectId = new Types.ObjectId();
+    const tenantId = String(clinicObjectId);
+    const branchId = String(branchObjectId);
     const clinicCode = `CL-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
     const slug = `${input.clinicName
       .toLowerCase()
@@ -500,6 +504,7 @@ export class AuthService {
     );
 
     const clinic = await Clinic.create({
+      _id: clinicObjectId,
       tenantId,
       clinicCode,
       slug,
@@ -518,6 +523,7 @@ export class AuthService {
 
     if (clinic) {
       await Branch.create({
+        _id: branchObjectId,
         clinicId: clinic._id,
         tenantId,
         branchId,
