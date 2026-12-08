@@ -8,6 +8,12 @@ import { config } from '../../config/index.js';
 import { cacheDel, cacheGet, cacheSet } from '../../config/redis.js';
 import { createAuditLog } from '../../shared/audit.js';
 import {
+  clinicIdFilter,
+  resolveBranchObjectId,
+  resolveClinicObjectId,
+  toDeterministicObjectId
+} from '../../shared/tenantIds.js';
+import {
   BadRequestError,
   ConflictError,
   ErrorCode,
@@ -84,22 +90,6 @@ const memoryEmailVerifyTokens = new Map<
 
 function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
-}
-
-function toDeterministicObjectId(value: string): Types.ObjectId {
-  if (mongoose.Types.ObjectId.isValid(value)) {
-    return new mongoose.Types.ObjectId(value);
-  }
-  const hex = crypto.createHash('sha256').update(value).digest('hex').slice(0, 24);
-  return new mongoose.Types.ObjectId(hex);
-}
-
-async function resolveClinicObjectId(tenantId: string): Promise<Types.ObjectId> {
-  if (mongoose.Types.ObjectId.isValid(tenantId)) {
-    return new mongoose.Types.ObjectId(tenantId);
-  }
-  const clinic = await Clinic.findOne({ tenantId }).select('_id').lean().catch(() => null);
-  return clinic?._id ? new mongoose.Types.ObjectId(String(clinic._id)) : toDeterministicObjectId(tenantId);
 }
 
 function parseDurationToSeconds(ttl: string, fallbackSeconds: number): number {
@@ -268,7 +258,9 @@ export class AuthService {
 
     const userId = String(user._id);
     const clinicObjectId = await resolveClinicObjectId(user.tenantId);
-    const branchObjectId = user.branchId ? toDeterministicObjectId(user.branchId) : undefined;
+    const branchObjectId = user.branchId
+      ? await resolveBranchObjectId(user.branchId, user.tenantId)
+      : undefined;
 
     // Check account lockout first
     const lockRemainingMs = await getLockoutRemainingMs(userId, user.lockedUntil);
@@ -340,7 +332,7 @@ export class AuthService {
       throw new UnauthorizedError('Invalid email or password');
     }
 
-    if(process.env.PLATFORM_ENABLED==='true'&&!await Clinic.exists({tenantId:user.tenantId,archivedAt:null,isActive:true,status:{$in:['active','trial','onboarding']}}))throw new UnauthorizedError('Clinic workspace is inactive or unavailable');
+    if(process.env.PLATFORM_ENABLED==='true'&&!await Clinic.exists({...clinicIdFilter(user.tenantId),archivedAt:null,isActive:true,status:{$in:['active','trial','onboarding']}}))throw new UnauthorizedError('Clinic workspace is inactive or unavailable');
     await assertSubscriptionAccess(user.tenantId);
     await clearFailedLoginAttempts(userId);
 
@@ -725,7 +717,7 @@ export class AuthService {
     }
 
     const userId = String(user._id);
-    if(process.env.PLATFORM_ENABLED==='true'&&!await Clinic.exists({tenantId:user.tenantId,archivedAt:null,isActive:true,status:{$in:['active','trial','onboarding']}}))throw new UnauthorizedError('Clinic workspace is inactive or unavailable');
+    if(process.env.PLATFORM_ENABLED==='true'&&!await Clinic.exists({...clinicIdFilter(user.tenantId),archivedAt:null,isActive:true,status:{$in:['active','trial','onboarding']}}))throw new UnauthorizedError('Clinic workspace is inactive or unavailable');
     await assertSubscriptionAccess(user.tenantId);
     const sessionId = String(session._id);
     const branchIds =

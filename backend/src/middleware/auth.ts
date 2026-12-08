@@ -1,3 +1,4 @@
+import { clinicIdFilter } from '../shared/tenantIds.js';
 import {assertSubscriptionAccess} from '../modules/platform/subscriptions.js';
 import {Session} from '../modules/auth/model.js';
 import {Clinic,Branch} from '../modules/branches/model.js';
@@ -112,16 +113,16 @@ async function verifyAndAttachUser(req: Request, token: string): Promise<void> {
   const live=await UserModel.findOne({_id:userId,tenantId:clinicId,archivedAt:null,isActive:true}).select('role name email').lean();
   if(!live||live.role!==decoded.role)throw new UnauthorizedError('Account or role changed. Sign in again.');
   if(process.env.PLATFORM_ENABLED==='true'){
-    const clinic=await Clinic.findOne({tenantId:clinicId,archivedAt:null,isActive:true,status:{$in:['active','trial','onboarding']}}).select('_id').lean();
+    const clinic=await Clinic.findOne({...clinicIdFilter(clinicId),archivedAt:null,isActive:true,status:{$in:['active','trial','onboarding']}}).select('_id').lean();
     if(!clinic)throw new UnauthorizedError('Clinic workspace is inactive or unavailable');
     await assertSubscriptionAccess(clinicId);
     if(!decoded.sessionId||!await Session.exists({_id:decoded.sessionId,userId,status:'active',expiresAt:{$gt:new Date()}}))throw new UnauthorizedError('Session is no longer active');
     const requestedClinic=req.header('x-clinic-id'),requestedTenant=req.header('x-tenant-id');
-    if((requestedClinic&&requestedClinic!==clinicId)||(requestedTenant&&requestedTenant!==clinicId))throw new UnauthorizedError('Cross-clinic access denied');
+    if((requestedClinic&&requestedClinic!==clinicId&&requestedClinic!==String(clinic._id))||(requestedTenant&&requestedTenant!==clinicId&&requestedTenant!==String(clinic._id)))throw new UnauthorizedError('Cross-clinic access denied');
     const requestedBranch=req.header('x-branch-id');
     if(requestedBranch&&requestedBranch!==primaryBranchId){
       const clauses:Record<string,unknown>[]=[{branchId:requestedBranch}];if(/^[a-f0-9]{24}$/i.test(requestedBranch))clauses.push({_id:requestedBranch});
-      const branch=await Branch.exists({tenantId:clinicId,clinicId:clinic._id,archivedAt:null,isActive:true,status:'active',$or:clauses});
+      const branch=await Branch.exists({clinicId:clinic._id,archivedAt:null,isActive:true,status:'active',$or:clauses});
       if(!branch|| (live.role!=='clinic_owner'&&!branchIds.includes(requestedBranch)))throw new UnauthorizedError('Cross-branch access denied');
     }
   }

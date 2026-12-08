@@ -17,8 +17,8 @@ import { logger } from '../../shared/logger.js';
 import { buildPaginationMeta, type PaginationParams } from '../../shared/pagination.js';
 // Import UserModel before auth/model.js so users/model.ts owns the active 'User' schema
 import { UserModel } from './model.js';
-import { Clinic } from '../branches/model.js';
 import { RefreshToken, Session } from '../auth/model.js';
+import { resolveTenantKeys } from '../../shared/tenantIds.js';
 import type { CreateUserDto, UpdateUserDto, UserDocument } from './types.js';
 
 export interface UserActorContext {
@@ -144,6 +144,17 @@ function assertRoleAssignAllowed(targetRole: UserRole, actorRole?: UserRole): vo
   }
 }
 
+async function resolveTenantTarget(clinicId: string): Promise<{
+  primaryTenantId: string;
+  match: string | { $in: string[] };
+}> {
+  const { tenantId, allKeys } = await resolveTenantKeys(clinicId);
+  return {
+    primaryTenantId: tenantId,
+    match: allKeys.length > 1 ? { $in: allKeys } : clinicId
+  };
+}
+
 export class UsersService {
   async list(
     clinicId: string,
@@ -162,13 +173,7 @@ export class UsersService {
       };
     }
 
-    const clinicDoc = mongoose.Types.ObjectId.isValid(clinicId)
-      ? await Clinic.findById(clinicId).select('tenantId').lean().catch(() => null)
-      : null;
-    const tenantMatch =
-      clinicDoc?.tenantId && clinicDoc.tenantId !== clinicId
-        ? { $in: [clinicId, clinicDoc.tenantId] }
-        : clinicId;
+    const { match: tenantMatch } = await resolveTenantTarget(clinicId);
 
     const query: Record<string, unknown> = {
       tenantId: tenantMatch,
@@ -253,9 +258,10 @@ export class UsersService {
       input.branchIds
     );
 
+    const { primaryTenantId } = await resolveTenantTarget(clinicId);
     const passwordHash = await bcrypt.hash(input.password, config.auth.bcryptSaltRounds);
-    const createdDoc = await withCapacity(clinicId,'staff',async session=>{const [doc]=await UserModel.create([{
-      tenantId: clinicId,
+    const createdDoc = await withCapacity(primaryTenantId,'staff',async session=>{const [doc]=await UserModel.create([{
+      tenantId: primaryTenantId,
       branchId: primaryBranchId,
       name: input.name.trim(),
       email: normalizedEmail,
@@ -324,9 +330,10 @@ export class UsersService {
       throw new NotFoundError('User');
     }
 
+    const { match: tenantMatch } = await resolveTenantTarget(clinicId);
     const doc = await UserModel.findOne({
       _id: id,
-      tenantId: clinicId,
+      tenantId: tenantMatch,
       archivedAt: null
     })
       .select('-passwordHash -__v')
@@ -380,9 +387,10 @@ export class UsersService {
       throw new NotFoundError('User');
     }
 
+    const { match: tenantMatch } = await resolveTenantTarget(clinicId);
     const existing = await UserModel.findOne({
       _id: id,
-      tenantId: clinicId,
+      tenantId: tenantMatch,
       archivedAt: null
     })
       .select('-passwordHash -__v')
@@ -428,7 +436,7 @@ export class UsersService {
     }
 
     const updated = await UserModel.findOneAndUpdate(
-      { _id: id, tenantId: clinicId, archivedAt: null },
+      { _id: id, tenantId: tenantMatch, archivedAt: null },
       { $set: setFields },
       { new: true, runValidators: true }
     )
@@ -499,9 +507,10 @@ export class UsersService {
       throw new NotFoundError('User');
     }
 
+    const { match: tenantMatch } = await resolveTenantTarget(clinicId);
     const existing = await UserModel.findOne({
       _id: id,
-      tenantId: clinicId,
+      tenantId: tenantMatch,
       archivedAt: null
     })
       .select('-passwordHash -__v')
@@ -543,7 +552,7 @@ export class UsersService {
     }
 
     const updated = await UserModel.findOneAndUpdate(
-      { _id: id, tenantId: clinicId, archivedAt: null },
+      { _id: id, tenantId: tenantMatch, archivedAt: null },
       { $set: setFields },
       { new: true, runValidators: true }
     )
@@ -593,8 +602,9 @@ export class UsersService {
       throw new NotFoundError('User');
     }
 
+    const { match: tenantMatch } = await resolveTenantTarget(clinicId);
     const updated = await UserModel.findOneAndUpdate(
-      { _id: id, tenantId: clinicId, archivedAt: null },
+      { _id: id, tenantId: tenantMatch, archivedAt: null },
       { $set: { isActive: true, updatedBy: actor?.userId } },
       { new: true }
     )
@@ -638,9 +648,10 @@ export class UsersService {
       throw new BadRequestError('You cannot deactivate your own account');
     }
 
+    const { match: tenantMatch } = await resolveTenantTarget(clinicId);
     const existing = await UserModel.findOne({
       _id: id,
-      tenantId: clinicId,
+      tenantId: tenantMatch,
       archivedAt: null
     })
       .select('role email branchId')
@@ -655,7 +666,7 @@ export class UsersService {
     }
 
     const updated = await UserModel.findOneAndUpdate(
-      { _id: id, tenantId: clinicId, archivedAt: null },
+      { _id: id, tenantId: tenantMatch, archivedAt: null },
       { $set: { isActive: false, updatedBy: actor?.userId } },
       { new: true }
     )
@@ -697,9 +708,10 @@ export class UsersService {
       throw new BadRequestError('You cannot delete your own account');
     }
 
+    const { match: tenantMatch } = await resolveTenantTarget(clinicId);
     const existing = await UserModel.findOne({
       _id: id,
-      tenantId: clinicId,
+      tenantId: tenantMatch,
       archivedAt: null
     })
       .select('role email branchId')
@@ -715,7 +727,7 @@ export class UsersService {
 
     const archivedAt = new Date();
     await UserModel.updateOne(
-      { _id: id, tenantId: clinicId, archivedAt: null },
+      { _id: id, tenantId: tenantMatch, archivedAt: null },
       {
         $set: {
           archivedAt,

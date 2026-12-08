@@ -1,14 +1,17 @@
-import crypto from 'node:crypto';
 import type { Request } from 'express';
-import mongoose, { Types } from 'mongoose';
+import { Types } from 'mongoose';
 import {
   AuditLog,
   type AuditAction,
   type IAuditChange,
   type IAuditLog
 } from '../modules/audit-logs/model.js';
-import { Clinic } from '../modules/branches/model.js';
 import { auditFileLogger, getRequestLogContext, logger } from './logger.js';
+import {
+  resolveBranchObjectId,
+  resolveClinicObjectId,
+  toDeterministicObjectId
+} from './tenantIds.js';
 
 export interface AuditLogInput {
   clinicId: string | Types.ObjectId;
@@ -49,23 +52,6 @@ const SENSITIVE_AUDIT_KEYS = new Set([
   'twoFactorBackupCodes'
 ]);
 
-function toDeterministicObjectId(value: string): Types.ObjectId {
-  if (mongoose.Types.ObjectId.isValid(value)) {
-    return new mongoose.Types.ObjectId(value);
-  }
-  const hex = crypto.createHash('sha256').update(value).digest('hex').slice(0, 24);
-  return new mongoose.Types.ObjectId(hex);
-}
-
-async function resolveClinicObjectId(clinicId: string | Types.ObjectId): Promise<Types.ObjectId> {
-  if (clinicId instanceof Types.ObjectId) return clinicId;
-  if (mongoose.Types.ObjectId.isValid(clinicId)) {
-    return new Types.ObjectId(clinicId);
-  }
-  const clinic = await Clinic.findOne({ tenantId: clinicId }).select('_id').lean().catch(() => null);
-  return clinic?._id ? new Types.ObjectId(String(clinic._id)) : toDeterministicObjectId(clinicId);
-}
-
 function sanitizeSnapshot(obj?: Record<string, unknown>): Record<string, unknown> | undefined {
   if (!obj) return undefined;
   const sanitized: Record<string, unknown> = {};
@@ -98,11 +84,14 @@ export function diffAuditFields(
 export async function createAuditLog(input: AuditLogInput): Promise<IAuditLog | null> {
   try {
     const clinicObjectId = await resolveClinicObjectId(input.clinicId);
+    const branchObjectId = input.branchId
+      ? await resolveBranchObjectId(input.branchId, String(input.clinicId))
+      : undefined;
     const reqCtx = getRequestLogContext();
 
     const doc = await AuditLog.create({
       clinicId: clinicObjectId,
-      branchId: input.branchId ? toDeterministicObjectId(String(input.branchId)) : undefined,
+      branchId: branchObjectId,
       actorId: input.actorId ? toDeterministicObjectId(String(input.actorId)) : undefined,
       actorNameSnapshot: input.actorNameSnapshot,
       actorRoleSnapshot: input.actorRoleSnapshot,

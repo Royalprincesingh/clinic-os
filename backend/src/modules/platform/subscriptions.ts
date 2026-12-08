@@ -3,6 +3,7 @@ import {Router} from 'express';
 import bcrypt from 'bcryptjs';
 import {z} from 'zod';
 import {Clinic} from '../branches/model.js';
+import { resolveTenantKeys } from '../../shared/tenantIds.js';
 import {UserModel} from '../users/model.js';
 import {Session,RefreshToken,PasswordResetToken} from '../auth/model.js';
 import {config} from '../../config/index.js';
@@ -30,7 +31,8 @@ export const CredentialEvent=mongoose.model('PlatformCredentialEvent',eventModel
 
 export async function assertSubscriptionAccess(tenantId:string){
  if(process.env.PLATFORM_ENABLED!=='true')return;
- const subscription=await ClinicSubscription.findOne({tenantId}).select('expiresAt').lean();
+ const {allKeys}=await resolveTenantKeys(tenantId);
+ const subscription=await ClinicSubscription.findOne({tenantId:allKeys.length>1?{$in:allKeys}:tenantId}).select('expiresAt').lean();
  if(subscription&&subscription.expiresAt.getTime()<=Date.now())throw new UnauthorizedError('Clinic subscription expired. Contact the platform administrator to renew.');
 }
 function checkedId(id:string|undefined){if(!id||!Types.ObjectId.isValid(id))throw new BadRequestError('Invalid ID');return id;}

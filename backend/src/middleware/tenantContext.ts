@@ -4,6 +4,7 @@ import { cacheGetOrSet } from '../config/redis.js';
 import { Clinic } from '../modules/branches/model.js';
 import { ErrorCode, TenantError, UnauthorizedError } from '../shared/errors.js';
 import { updateCorrelationContext } from '../shared/logger.js';
+import { clinicIdFilter, resolveTenantKeys } from '../shared/tenantIds.js';
 
 export interface TenantContextOptions {
   requireBranch?: boolean;
@@ -15,7 +16,7 @@ async function isClinicOperational(clinicId: string): Promise<{ active: boolean;
     `tenant:status:${clinicId}`,
     60,
     async () => {
-      const clinic = await Clinic.findOne({ tenantId: clinicId })
+      const clinic = await Clinic.findOne(clinicIdFilter(clinicId))
         .select('status isActive suspensionReason archivedAt')
         .lean()
         .catch(() => null);
@@ -89,15 +90,18 @@ export function createTenantContextMiddleware(options: TenantContextOptions = {}
       }
 
       // Reject cross-tenant header spoofing attempts (applies to all roles)
-      if (requestedClinicHeader && requestedClinicHeader !== clinicId) {
-        next(
-          new TenantError(
-            'Cross-tenant access denied: header clinic does not match authenticated clinic',
-            ErrorCode.TENANT_ERROR,
-            403
-          )
-        );
-        return;
+      if (requestedClinicHeader) {
+        const { allKeys } = await resolveTenantKeys(clinicId);
+        if (!allKeys.includes(requestedClinicHeader)) {
+          next(
+            new TenantError(
+              'Cross-tenant access denied: header clinic does not match authenticated clinic',
+              ErrorCode.TENANT_ERROR,
+              403
+            )
+          );
+          return;
+        }
       }
 
       if (verifyActiveClinic) {

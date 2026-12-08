@@ -158,7 +158,9 @@ export class AccountsService {
       const chart = await this.getChartOfAccounts(clinicId);
       const equityAcc = chart.find((a) => a.code === '3010') || chart.find((a) => a.accountType === 'equity')!;
       const isDebit = input.normalBalance === 'debit';
-      const branch = await Branch.findOne({ clinicId });
+      const branch = Types.ObjectId.isValid(clinicId)
+        ? await Branch.findOne({ clinicId })
+        : await Branch.findOne({ tenantId: clinicId });
       const branchId = String(account.branchId || branch?._id || new Types.ObjectId());
 
       await this.postJournalEntry(

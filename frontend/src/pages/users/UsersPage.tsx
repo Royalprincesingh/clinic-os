@@ -139,7 +139,9 @@ export default function UsersPage() {
   const totalUsers = users.length;
   const activeUsers = users.filter((u) => u.isActive !== false).length;
   const totalReceptionists = users.filter((u) => u.role === 'receptionist').length;
-  const totalDoctors = users.filter((u) => u.role === 'doctor').length;
+  const totalPharmacyAndAccounts = users.filter(
+    (u) => u.role === 'pharmacist' || u.role === 'accountant'
+  ).length;
 
   const formatRoleLabel = (r: string) => {
     const found = ROLE_OPTIONS.find((opt) => opt.value === r);
@@ -208,8 +210,8 @@ export default function UsersPage() {
               <UserCog className="w-6 h-6" />
             </div>
             <div>
-              <p className="text-xs font-medium text-ink-muted uppercase tracking-wider">Doctors Registered</p>
-              <h3 className="text-2xl font-bold text-ink">{totalDoctors}</h3>
+              <p className="text-xs font-medium text-ink-muted uppercase tracking-wider">Pharmacy & Accounts</p>
+              <h3 className="text-2xl font-bold text-ink">{totalPharmacyAndAccounts}</h3>
             </div>
           </CardContent>
         </Card>
